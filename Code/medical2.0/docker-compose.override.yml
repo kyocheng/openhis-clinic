@@ -1,0 +1,19 @@
+# 本地开发用覆盖配置（Apple Silicon / arm64 环境专用）
+#
+# 1) mysql:5.7.11 / 5.7.44、以及 hamstershare 的 backend/frontend 镜像只有 linux/amd64，
+#    必须显式声明 platform，容器靠 Docker Desktop 的 Rosetta 转译运行。
+# 2) 原 compose 的 mysql:5.7.11 是 v1 镜像清单（containerd 2.1 已不支持拉取），换成 5.7.44，同属 5.7 系列。
+# 3) 宿主机已有 Homebrew mysql@8.4 占用 3306，容器 MySQL 改映射到 3307（容器内仍是 3306）。
+#    用客户端连库：mysql -h 127.0.0.1 -P 3307 -uroot -p123456
+services:
+  db:
+    image: mysql:5.7.44
+    platform: linux/amd64
+    ports: !override
+      - "3307:3306"
+
+  backend:
+    platform: linux/amd64
+
+  frontend:
+    platform: linux/amd64
