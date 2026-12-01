@@ -60,6 +60,17 @@ public class RecipelInfo extends DataEntity<RecipelInfo> {
 	private String diagnosisId; // 远程诊疗记录id
 	private String chinessNotes; //中药备注
 
+	/**
+	 * 落库前补默认值：is_follow_up 为非空列，前端未传时默认「否」。
+	 */
+	@Override
+	public void preInsert() {
+		super.preInsert();
+		if (isFollowUp == null) {
+			isFollowUp = Integer.valueOf(0);
+		}
+	}
+
 	public String getDiagnosisId() {
 		return diagnosisId;
 	}

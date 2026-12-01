@@ -112,6 +112,16 @@ if [[ -s /tmp/reset-db-import.log ]]; then
   head -5 /tmp/reset-db-import.log
 fi
 
+# --- 应用结构迁移（deploy.sql 基线可能落后于代码） ---
+MIG_DIR="$ROOT_DIR/Code/medical2.0/back/mysql/migrations"
+if [[ -d "$MIG_DIR" ]]; then
+  for f in "$MIG_DIR"/*.sql; do
+    [[ -f "$f" ]] || continue
+    info "迁移: $(basename "$f")"
+    "${MYSQL[@]}" "$DB_NAME" < "$f"
+  done
+fi
+
 # --- 清理 dump 之外的扩展表数据（生产模式默认） ---
 if [[ "$MODE" == "prod" ]] && (( ! KEEP_EXTRAS )); then
   "${MYSQL[@]}" -N "$DB_NAME" -e "show tables" >"$STAGE_FILE.db"

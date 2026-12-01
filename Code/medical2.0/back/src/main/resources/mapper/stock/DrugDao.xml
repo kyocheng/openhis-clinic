@@ -861,9 +861,9 @@
             AND a.del_flag = '0'
             and a.company_id = #{company.id}
             AND a.goods_name = #{goodsName}
-            AND a.dosis = #{dosis}
-            AND a.preparation = #{preparation}
-            AND a.price = #{price}
+            AND a.dosis &lt;=> #{dosis}
+            AND a.preparation &lt;=> #{preparation}
+            AND a.price &lt;=> #{price}
         </where>
     </select>
 

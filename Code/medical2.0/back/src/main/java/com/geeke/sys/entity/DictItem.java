@@ -17,6 +17,7 @@ public class DictItem extends DataEntity<DictItem> {
 	private static final long serialVersionUID = 4005L;
 	private DictType dictType;      // 字典类型表ID 
 	private String value;		// 值
+	private String name;		// 显示名称
 
 	
 	public DictItem() {
@@ -41,6 +42,14 @@ public class DictItem extends DataEntity<DictItem> {
     }
     
 	@Length(min=1, max=128, message="值长度必须介于 1 和 128 之间")
+	public String getName() {
+		return name;
+	}
+
+	public void setName(String name) {
+		this.name = name;
+	}
+
 	public String getValue() {
 		return value;
 	}

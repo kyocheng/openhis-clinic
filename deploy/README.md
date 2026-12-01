@@ -126,6 +126,22 @@ brew services info redis                 # Running: true
 
 ---
 
+## 业务流程测试
+
+核心链路（登记 → 开方 → 收费、入库 → 开方占库存）有集成测试，详见
+[Doc/业务流程与单元测试.md](../Doc/业务流程与单元测试.md)。
+
+```bash
+./deploy/test-db.sh                        # 初始化独立测试库 md_yzs_test
+cd Code/medical2.0/back && mvn -B -ntp test # 27 个流程/功能用例
+```
+
+- 测试库 `md_yzs_test` 由 `deploy.sql` 初始化，与生产库 `md_yzs` 隔离
+- 用例：登录鉴权（含双哈希）、登记、入库、开方、收费、发药/退药、退费、盘点，以及患者、字典/参数、药品、会员卡、处方模板、排班、流水号等功能域
+- 每个用例 `@Transactional` 回滚；Redis 用内存 Mock，不依赖外部服务
+
+---
+
 ## 数据库
 
 MySQL 8.4（`brew services start mysql@8.4`），库/账号：

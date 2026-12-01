@@ -16,6 +16,7 @@ public class DictType extends DataEntity<DictType> {
 
 	private static final long serialVersionUID = 4002L;
 	private String code;		// 字典类型编码
+	private String name;		// 字典类型名称
 	private String isSystem;		// 系统级
 
 	private List<DictItem> dictItemList = Lists.newArrayList();		// 子表列表
@@ -30,6 +31,14 @@ public class DictType extends DataEntity<DictType> {
 	
 
 	@Length(min=1, max=64, message="字典类型编码长度必须介于 1 和 64 之间")
+	public String getName() {
+		return name;
+	}
+
+	public void setName(String name) {
+		this.name = name;
+	}
+
 	public String getCode() {
 		return code;
 	}

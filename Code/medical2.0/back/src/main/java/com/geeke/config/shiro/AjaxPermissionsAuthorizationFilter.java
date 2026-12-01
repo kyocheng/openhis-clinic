@@ -3,9 +3,6 @@ package com.geeke.config.shiro;
 import io.jsonwebtoken.Claims;
 
 import java.io.PrintWriter;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.TreeSet;
 
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
@@ -44,11 +41,6 @@ public class AjaxPermissionsAuthorizationFilter extends FormAuthenticationFilter
     protected boolean isAccessAllowed(ServletRequest request, ServletResponse response, Object mappedValue) {
     	HttpServletRequest httpRequest = WebUtils.toHttp(request);
 		String token = httpRequest.getHeader("X-Token");
-		String userId = httpRequest.getHeader("User-Id");
-		List<String> userIdSet=new ArrayList<>();
-		//添加拥有公众号的诊所id
-		userIdSet.add("998324809623052308");
-		userIdSet.add("1107842936624949644");
 
 		if( token == null ) {  // 通过url参数传递token
 			token = httpRequest.getParameter("token");
@@ -74,13 +66,6 @@ public class AjaxPermissionsAuthorizationFilter extends FormAuthenticationFilter
 				return false;
 			}
 
-			//用于公众号校验功能
-			for (String id:
-				 userIdSet) {
-				if(id.equals(userId)){
-					return true;
-				}
-			}
 
 			// 检查用户Id
 			IUser user = SessionUtils.getUser();

@@ -73,6 +73,32 @@ port_pid() {
   lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | head -1 || true
 }
 
+wait_port_free() { # port timeout_sec
+  local port="$1" timeout="${2:-20}" i=0
+  while (( i < timeout )); do
+    [[ -z "$(port_pid "$port")" ]] && return 0
+    sleep 0.5
+    i=$((i + 1))
+  done
+  [[ -z "$(port_pid "$port")" ]]
+}
+
+stop_port_owner() { # port label
+  local port="$1" label="$2" pid
+  pid="$(port_pid "$port")"
+  [[ -n "$pid" ]] || return 0
+  yellow "端口 $port 已被 PID $pid 占用，先停止"
+  kill "$pid" 2>/dev/null || true
+  if ! wait_port_free "$port" 15; then
+    kill -9 "$pid" 2>/dev/null || true
+    if ! wait_port_free "$port" 10; then
+      red "端口 $port 仍被 PID $(port_pid "$port") 占用，请手动处理"
+      return 1
+    fi
+  fi
+  return 0
+}
+
 wait_http() { # url timeout_sec label
   local url="$1" timeout="${2:-120}" label="${3:-service}" i=0
   until curl -fsS -o /dev/null --max-time 2 "$url" 2>/dev/null; do
@@ -161,14 +187,7 @@ start_backend() {
     red "请先构建：cd Code/medical2.0/back && mvn clean package -DskipTests"
     exit 1
   fi
-  local pid; pid="$(port_pid "$BACKEND_PORT")"
-  if [[ -n "$pid" ]]; then
-    warn_old="端口 $BACKEND_PORT 已被 PID $pid 占用，先停止"
-    yellow "$warn_old"
-    kill "$pid" 2>/dev/null || true
-    sleep 2
-    kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
-  fi
+  stop_port_owner "$BACKEND_PORT" "后端" || exit 1
 
   info "启动后端 (profile=$PROFILE, port=$BACKEND_PORT, db=${DB_URL%%\?*})"
   rotate_log "$LOG_DIR/backend.log"
@@ -195,6 +214,13 @@ start_backend() {
     tail -40 "$LOG_DIR/backend.log" || true
     exit 1
   }
+  # 防止“旧进程仍在监听、健康检查误判成功”
+  local listen_pid; listen_pid="$(port_pid "$BACKEND_PORT")"
+  if [[ "$listen_pid" != "$(cat "$BACKEND_PID_FILE")" ]]; then
+    red "端口 $BACKEND_PORT 实际监听 PID=$listen_pid，与本次启动 PID=$(cat "$BACKEND_PID_FILE") 不一致"
+    tail -40 "$LOG_DIR/backend.log" || true
+    exit 1
+  fi
 }
 
 start_frontend() {
@@ -207,13 +233,7 @@ start_frontend() {
   [[ -x "$node_bin" ]] || node_bin="$(command -v node || true)"
   [[ -n "$node_bin" ]] || { red "找不到 Node，可设置 NODE_BIN"; exit 1; }
 
-  local pid; pid="$(port_pid "$FRONTEND_PORT")"
-  if [[ -n "$pid" ]]; then
-    yellow "端口 $FRONTEND_PORT 已被 PID $pid 占用，先停止"
-    kill "$pid" 2>/dev/null || true
-    sleep 1
-    kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
-  fi
+  stop_port_owner "$FRONTEND_PORT" "前端" || exit 1
 
   info "启动前端静态服务器 (port=$FRONTEND_PORT, api=http://127.0.0.1:$BACKEND_PORT)"
   rotate_log "$LOG_DIR/frontend.log"
@@ -229,6 +249,12 @@ start_frontend() {
     tail -20 "$LOG_DIR/frontend.log" || true
     exit 1
   }
+  local listen_pid; listen_pid="$(port_pid "$FRONTEND_PORT")"
+  if [[ "$listen_pid" != "$(cat "$FRONTEND_PID_FILE")" ]]; then
+    red "端口 $FRONTEND_PORT 实际监听 PID=$listen_pid，与本次启动 PID=$(cat "$FRONTEND_PID_FILE") 不一致"
+    tail -20 "$LOG_DIR/frontend.log" || true
+    exit 1
+  fi
 }
 
 smoke_test() {

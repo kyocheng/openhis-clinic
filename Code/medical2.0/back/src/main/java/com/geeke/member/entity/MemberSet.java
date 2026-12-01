@@ -23,6 +23,7 @@ public class MemberSet extends DataEntity<MemberSet> {
 
 	private static final long serialVersionUID = 1222698883343517159L;
 	private Company company;      // 诊所id 
+	private String name;          // 会员卡名称
 	private DictItem type;		// 会员卡类型
 	private BigDecimal money;		// 会员卡金额
 	private Integer amount;		// 会员卡总数
@@ -42,6 +43,14 @@ public class MemberSet extends DataEntity<MemberSet> {
 		super(id);
 	}
 	
+
+	public String getName() {
+		return name;
+	}
+
+	public void setName(String name) {
+		this.name = name;
+	}
 
 	@NotNull(message="诊所id不能为空")
     public Company getCompany() {

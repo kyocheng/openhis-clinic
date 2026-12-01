@@ -222,6 +222,9 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
                     for (RecipelDetail recipelDetail : recipelDetailEvtList) {
                         //保存处方详情
                         recipelDetail.setRecipelInfo(recipelInfoSave);
+                        if (recipelDetail.getCompany() == null) {
+                            recipelDetail.setCompany(recipelInfoSave.getCompany());
+                        }
                         recipelDetail.setMinTotal(recipelDetail.getTotal());
                         //TODO
 //                        recipelDetail.setIsUnpackSell(0);
@@ -561,6 +564,14 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
             }
             MedicalRecord medicalRecord = receptionEvt.getMedicalRecord();
             medicalRecord.setRegistration(registration);
+            // 未显式指定租户时，跟随挂号单所属诊所，避免 company_id 为空导致落库失败
+            if (medicalRecord.getCompany() == null) {
+                medicalRecord.setCompany(registration.getCompany());
+            }
+            // 未指定接诊医生时，跟随挂号医生（或当前登录人）
+            if (medicalRecord.getDoctor() == null) {
+                medicalRecord.setDoctor(registration.getDoctor() != null ? registration.getDoctor() : SessionUtils.getUser());
+            }
             //保存更新病例填写信息
             medicalRecord = this.save(medicalRecord);
             //保存病历的附件
@@ -744,7 +755,7 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
             recipelInfo.setRegistration(registration);
             recipelInfo.setSeq(i+1);
             recipelInfo.setStatus(1);
-            if (Objects.equals(registration.getSource().getValue(), "registrationSource_3")) {
+            if (registration.getSource() != null && Objects.equals(registration.getSource().getValue(), "registrationSource_3")) {
                 recipelInfo.setChargeStatus(1);
                 recipelInfo.setIsPay("1");  //?是否付款是否前台传
             }
@@ -765,6 +776,9 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
                 RecipelDetail recipelDetail = recipelDetailEvtList.get(k);
                 recipelDetail.setId(null);
                 recipelDetail.setRecipelInfo(recipelInfoEntity);
+                if (recipelDetail.getCompany() == null) {
+                    recipelDetail.setCompany(recipelInfoEntity.getCompany());
+                }
                 recipelDetail.setMinTotal(recipelDetail.getTotal());
                 if(recipelDetail.getInfuseGroup()!=null){
                     recipelDetail.setStuffType("2");
@@ -845,7 +859,7 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
             recipelInfo.setRegistration(registration);
             recipelInfo.setSeq(i+1);
             recipelInfo.setStatus(1);
-            if (Objects.equals(registration.getSource().getValue(), "registrationSource_3")) {
+            if (registration.getSource() != null && Objects.equals(registration.getSource().getValue(), "registrationSource_3")) {
                 recipelInfo.setChargeStatus(1);
                 recipelInfo.setIsPay("1");  //?是否付款是否前台传
             }

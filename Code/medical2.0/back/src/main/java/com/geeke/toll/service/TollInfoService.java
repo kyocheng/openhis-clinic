@@ -331,10 +331,11 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                     }
 
                     //退费后需要进行退药退材料操作
-                    if(recipelInfo.getDispensionStatus()==0&&!"recipelType_3".equals(recipelInfo.getRecipelType().getValue())){
+                    Integer dispensionStatus = recipelInfo.getDispensionStatus();
+                    if((dispensionStatus == null || dispensionStatus == 0) && !"recipelType_3".equals(recipelInfo.getRecipelType().getValue())){
                         //收费未发药退费情况
                         medicinalStorageControlService.cancelOccupy(recipelInfo);
-                    }else if(recipelInfo.getDispensionStatus()==-1&&!"recipelType_3".equals(recipelInfo.getRecipelType().getValue())){
+                    }else if(dispensionStatus != null && dispensionStatus == -1 && !"recipelType_3".equals(recipelInfo.getRecipelType().getValue())){
                         //退药后退费情况
                         medicinalStorageControlService.goBackFee(recipelInfo);
                     }

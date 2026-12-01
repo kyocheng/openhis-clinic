@@ -1,0 +1,27 @@
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/md_yzs_test?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&useSSL=false&allowPublicKeyRetrieval=true
+    username: clinic
+    password: clinic123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  cache:
+    type: none
+  redis:
+    cacheType: none
+    host: 127.0.0.1
+    port: 6379
+    password:
+
+mybatis:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+jwtUtils:
+  id: jwt
+  secret: 47/hXD0shu1q9mJN55BTCs7I7fBXPY/psnWTA2A9/H4=
+  ttlMillis: 3600000
+
+logging:
+  level:
+    root: warn
+    com.geeke: warn

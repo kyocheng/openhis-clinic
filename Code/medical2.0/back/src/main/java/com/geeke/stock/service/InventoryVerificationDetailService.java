@@ -98,12 +98,21 @@ public class InventoryVerificationDetailService extends CrudService<InventoryVer
     public void save(InventoryVerification inventoryVerification, String variety, List<MedicinalStorageControl> medicinalStorageControls) {
         if(ObjectUtils.equals("0",variety)){
             //保存药品
+            List<MedicinalStorageControl> drugControls = new ArrayList<>();
             for (MedicinalStorageControl medicinalStorageControl : medicinalStorageControls) {
+                // 跳过药品基础数据已删除的孤儿库存行，避免 drug_id 为空导致整批盘点明细插入失败
+                if (medicinalStorageControl.getDrug() == null
+                        || !org.springframework.util.StringUtils.hasText(medicinalStorageControl.getDrug().getId())) {
+                    continue;
+                }
                 medicinalStorageControl.setInventoryVerification(inventoryVerification);
                 medicinalStorageControl.setInventoryVerificationDetailId(IdGen.uuid());
                 medicinalStorageControl.setStorageStock(medicinalStorageControl.getStorageStock().subtract((medicinalStorageControl.getUsedStock().add(medicinalStorageControl.getReimburseStock()))));
+                drugControls.add(medicinalStorageControl);
             }
-            this.dao.saveDrug(medicinalStorageControls);
+            if (!drugControls.isEmpty()) {
+                this.dao.saveDrug(drugControls);
+            }
         }
     }
 
@@ -136,12 +145,20 @@ public class InventoryVerificationDetailService extends CrudService<InventoryVer
     public void saveStuff(InventoryVerification inventoryVerification, String variety, List<MedicinalStorageControl> medicinalStorageControls) {
         if(ObjectUtils.equals("1",variety)){
             //保存材料
+            List<MedicinalStorageControl> stuffControls = new ArrayList<>();
             for (MedicinalStorageControl medicinalStorageControl : medicinalStorageControls) {
+                if (medicinalStorageControl.getStuff() == null
+                        || !org.springframework.util.StringUtils.hasText(medicinalStorageControl.getStuff().getId())) {
+                    continue;
+                }
                 medicinalStorageControl.setInventoryVerification(inventoryVerification);
                 medicinalStorageControl.setInventoryVerificationDetailId(IdGen.uuid());
                 medicinalStorageControl.setStorageStock(medicinalStorageControl.getStorageStock().subtract((medicinalStorageControl.getUsedStock().add(medicinalStorageControl.getReimburseStock()))));
+                stuffControls.add(medicinalStorageControl);
             }
-            this.dao.saveStuff(medicinalStorageControls);
+            if (!stuffControls.isEmpty()) {
+                this.dao.saveStuff(stuffControls);
+            }
         }
     }
 

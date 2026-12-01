@@ -102,6 +102,23 @@
         ORDER BY a.schedulingtime
     </select>
 
+    <select id="get" resultType="com.geeke.outpatient.entity.scheduling">
+        SELECT
+            id AS "id",
+            company_id AS "companyid",
+            userid AS "userid",
+            schedulingtime AS "schedulingtime",
+            timeid AS "timeid",
+            is_locked AS "isLocked",
+            create_by AS "createBy",
+            create_date AS "createDate",
+            update_by AS "updateBy",
+            update_date AS "updateDate",
+            del_flag AS "delFlag"
+        FROM scheduling_data
+        WHERE id = #{id}
+    </select>
+
     <update id="delete">
         update scheduling_data set del_flag='1',update_by =#{updateBy},update_date =#{updateDate}
         where userid=#{userid} and schedulingtime =#{schedulingtime}

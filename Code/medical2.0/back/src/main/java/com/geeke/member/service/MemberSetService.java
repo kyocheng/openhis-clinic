@@ -48,6 +48,9 @@ public class MemberSetService extends CrudService<MemberSetDao, MemberSet>{
                    costItem.setId(memberItem.getName());
                    memberItem.setCostItem(costItem);
                    memberItem.setMember(memberSet);
+                   if (memberItem.getCompany() == null) {
+                       memberItem.setCompany(memberSet.getCompany());
+                   }
                    memberItemService.save(memberItem);
                }
            }
@@ -71,6 +74,9 @@ public class MemberSetService extends CrudService<MemberSetDao, MemberSet>{
                        costItem.setId(memberItem.getName());
                        memberItem.setCostItem(costItem);
                        memberItem.setMember(memberSet);
+                       if (memberItem.getCompany() == null) {
+                           memberItem.setCompany(memberSet.getCompany());
+                       }
                        memberItemService.save(memberItem);
 
                }

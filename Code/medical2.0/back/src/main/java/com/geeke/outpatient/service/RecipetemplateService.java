@@ -74,6 +74,10 @@ public class RecipetemplateService extends CrudService<RecipetemplateDao, Recipe
     public void saveTemplate(Recipetemplate recipetemplate){
         //保存模板主数据
         recipetemplate.preInsert();
+        // category 为非空列，未选择模板类别时补空串
+        if (recipetemplate.getCategory() == null) {
+            recipetemplate.setCategory("");
+        }
         recipetemplate.setId(IdGen.uuid());
         //自动生成模板编码
         String code = this.dao.listOne(recipetemplate.getCompany().getId());
