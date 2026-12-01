@@ -101,7 +101,8 @@ public class AuthController {
     public ResponseEntity<?> getToken(HttpServletRequest request, String loginName, String password, String companyId) {
         Map<String, Object> response = null;
         List<String> idList = new ArrayList<>();
-        System.err.println(redisProperties);
+        // 生产环境不要打印 RedisProperties（含密码）到标准错误
+        // System.err.println(redisProperties);
         try {
             //登陆
             HttpStatus httpStatus = loginService.authLogin(loginName, password, companyId);

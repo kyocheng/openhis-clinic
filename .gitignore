@@ -14,9 +14,14 @@
 target/
 classes/
 target/classes/
-
+.runtime/
 node_modules/
 Code/medical2.0/client/node_modules/
+
+# 本地部署运行产物
+deploy/logs/
+deploy/run/
+deploy/deploy.env
 
 # Spring Boot specific files
 spring-boot-starter-parent.iml
@@ -32,3 +37,7 @@ out/
 
 
 
+
+# macOS
+.DS_Store
+deploy/backups/

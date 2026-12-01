@@ -1,7 +1,10 @@
 'use strict'
 module.exports = {
   NODE_ENV: '"production"',
-   BASE_API: '"http://61.172.179.73:5003/lease-backend-test"',
+   // 本地/同源部署：前端与后端经同一域名反代（nginx 或 deploy/frontend-server.js）
+  BASE_API: '"/api"',
+  // 如需直连远端演示环境，改回下面地址
+  // BASE_API: '"http://61.172.179.73:5003/lease-backend-test"',
   // WEB_SOCKET_URL:'"ws://localhost:7020/lease-backend-test/websocket/"',
   // BASE_API: '"http://192.168.10.201:7020/lease-backend-test"',
   // WEB_SOCKET_URL:'"ws://192.168.10.201:7020/lease-backend-test/websocket/"',

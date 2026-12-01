@@ -65,11 +65,16 @@ public class UserRealm extends AuthorizingRealm {
         }
         
         //验证密码
-        Md5Hash md5 = new Md5Hash(password, user.getId(), 6);
-        String md5Password = md5.toHex();
-        if(!md5Password.equals(user.getLoginPassword())) {
-        	throw new UnknownAccountException();
-        }        
+        //兼容两种历史哈希：init.sql 内置账号为 10000 次迭代，源码默认为 6 次
+        //（线上发行 jar 亦为双分支校验，此处保留同样行为，避免重灌 demo 库后无法登录）
+        String loginPassword = user.getLoginPassword();
+        boolean passwordMatched = new Md5Hash(password, user.getId(), 6).toHex().equals(loginPassword);
+        if (!passwordMatched && loginPassword != null && !loginPassword.isEmpty()) {
+            passwordMatched = new Md5Hash(password, user.getId(), 10000).toHex().equals(loginPassword);
+        }
+        if (!passwordMatched) {
+            throw new UnknownAccountException();
+        }
         
         // 用户账号被禁用
         if(user.getIsLocked() != 0) {

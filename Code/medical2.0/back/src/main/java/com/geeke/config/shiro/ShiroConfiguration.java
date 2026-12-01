@@ -7,6 +7,7 @@ import org.apache.shiro.cache.CacheManager;
 import org.apache.shiro.mgt.SecurityManager;
 import org.apache.shiro.realm.Realm;
 import org.apache.shiro.session.mgt.SessionManager;
+import org.apache.shiro.session.mgt.eis.MemorySessionDAO;
 import org.apache.shiro.session.mgt.eis.SessionDAO;
 import org.apache.shiro.spring.LifecycleBeanPostProcessor;
 import org.apache.shiro.spring.web.ShiroFilterFactoryBean;
@@ -140,15 +141,12 @@ public class ShiroConfiguration {
     }
     
     /**
-     * redis SessionDAO
-     * @param redisManager  Redis Manager
-     * @return
+     * 会话 DAO：使用内存会话（配合 JWT 中的 sessionId），不依赖 Redis
+     * 官方发行 jar 亦为该行为；本地部署无 Redis 时也能正常鉴权
      */
     @Bean
-    public SessionDAO redisSessionDAO(IRedisManager redisManager) {
-    	RedisSessionDAO redisSessionDAO = new RedisSessionDAO();
-    	redisSessionDAO.setRedisManager(redisManager);
-    	return redisSessionDAO;
+    public SessionDAO sessionDAO() {
+        return new MemorySessionDAO();
     }
     
     /**
@@ -167,10 +165,9 @@ public class ShiroConfiguration {
     public StatelessSessionManager sessionManager(SessionDAO sessionDAO) {
     	StatelessSessionManager sessionManager = new StatelessSessionManager();
     	sessionManager.setSessionDAO(sessionDAO);
-        // 会话验证器调度时间
-        // sessionManager.setSessionValidationInterval(1800000);
-        // 定时检查失效的session
-        sessionManager.setSessionValidationSchedulerEnabled(true);
+        // 与官方发行 jar 一致：关闭定时会话校验，会话超时 24h（请求鉴权另有 JWT 有效期）
+        sessionManager.setSessionValidationSchedulerEnabled(false);
+        sessionManager.setGlobalSessionTimeout(86400000L);
         // 是否在会话过期后会调用SessionDAO的delete方法删除会话 默认true
         sessionManager.setDeleteInvalidSessions(true);
         sessionManager.setSessionIdUrlRewritingEnabled(false);
@@ -199,17 +196,14 @@ public class ShiroConfiguration {
      * @return
      */
     @Bean
-    public SecurityManager securityManager(Realm realm, SessionManager sessionManager, CacheManager redisCacheManager, RedisConfig redisConfig) {
+    public SecurityManager securityManager(Realm realm, SessionManager sessionManager) {
         DefaultWebSecurityManager securityManager = new DefaultWebSecurityManager();
         securityManager.setRealm(realm);
-        
-        /* 采用redis进行会话管理 */
-        if(redisConfig.isRedisCache()) {
-	        securityManager.setSessionManager(sessionManager);
-	        logger.info("Use the customer StatelessSessionManager in SecurityManager");
-	        securityManager.setCacheManager(redisCacheManager);
-	        logger.info("Use the RedisCacheManager in SecurityManager");
-        }
+
+        // 与官方发行 jar 一致：始终启用 stateless 会话管理
+        // （从 X-Token 的 JWT 中取出 sessionId，再到 SessionDAO 恢复会话；不依赖 Redis）
+        securityManager.setSessionManager(sessionManager);
+        logger.info("Use the customer StatelessSessionManager in SecurityManager");
         return securityManager;
     }
 

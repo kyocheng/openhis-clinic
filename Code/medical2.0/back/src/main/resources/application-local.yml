@@ -1,0 +1,19 @@
+# 本机原生部署专用 profile（deploy/start.sh 以 --spring.profiles.active=local 启动）
+# 与 application-demo.yml 的区别：数据源指向本机 MySQL，关闭 Redis 缓存。
+server:
+  port: 7016
+  address: 127.0.0.1
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/md_yzs?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:clinic}
+    password: ${DB_PASSWORD:clinic123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  cache:
+    type: none   # 本地不启用 Redis；会话在内存 + JWT
+
+jwtUtils:
+  id: jwt
+  secret: ${JWT_SECRET:47/hXD0shu1q9mJN55BTCs7I7fBXPY/psnWTA2A9/H4=}
+  ttlMillis: 3600000

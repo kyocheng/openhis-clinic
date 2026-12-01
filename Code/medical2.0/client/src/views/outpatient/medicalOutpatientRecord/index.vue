@@ -611,7 +611,7 @@
                           <el-table-column label="销售价" width="80">
                             <template slot-scope="scope">
                               {{
-                                (scope.row.drug.price).toFixed(2) +
+                                fmtPrice(scope.row.drug.price, 2) +
                                 "/" +
                                 scope.row.drug.pack.name
                               }}
@@ -621,7 +621,7 @@
                             <template slot-scope="scope">
                               {{
                                 scope.row.drug.isUnpackSell == 1
-                                  ? (scope.row.drug.retailPrice).toFixed(4) +
+                                  ? fmtPrice(scope.row.drug.retailPrice, 4) +
                                   "/" +
                                   scope.row.drug.preparationUnit.name
                                   : "--"
@@ -850,15 +850,15 @@
                                 item.content.recipelInfo.status == -1
                               " placeholder="请选择" @change="MedicalCalculate()" style="width: 110px">
                               <el-option :label="
-                                  (scope.row.drugStuffId.price).toFixed(4) +
+                                  fmtPrice(scope.row.drugStuffId.price, 4) +
                                   '/' +
                                   scope.row.drugStuffId.pack.name
                                 " :value="0"></el-option>
                               <el-option :label="
-                                  (scope.row.drugStuffId.retailPrice).toFixed(4) +
+                                  fmtPrice(scope.row.drugStuffId.retailPrice, 4) +
                                   '/' +
                                   scope.row.drugStuffId.preparationUnit.name
-                                " :value="1"></el-option>
+                                " :value="1" :disabled="!scope.row.drugStuffId.retailPrice"></el-option>
                             </el-select>
                           </template>
                         </el-table-column>
@@ -924,7 +924,7 @@
                           <el-table-column label="销售价" width="80">
                             <template slot-scope="scope">
                               {{
-                                (scope.row.drug.price).toFixed(4) +
+                                fmtPrice(scope.row.drug.price, 4) +
                                 "/" +
                                 scope.row.drug.pack.name
                               }}
@@ -1186,7 +1186,7 @@
                                 <el-table-column label="销售价" width="80">
                                   <template slot-scope="scope">
                                     {{
-                                      (scope.row.drug.price).toFixed(2) +
+                                      fmtPrice(scope.row.drug.price, 2) +
                                       "/" +
                                       scope.row.drug.pack.name
                                     }}
@@ -1196,7 +1196,7 @@
                                   <template slot-scope="scope">
                                     {{
                                       scope.row.drug.isUnpackSell == 1
-                                        ? (scope.row.drug.retailPrice).toFixed(4) +
+                                        ? fmtPrice(scope.row.drug.retailPrice, 4) +
                                         "/" +
                                         scope.row.drug.preparationUnit.name
                                         : "--"
@@ -1553,15 +1553,15 @@
                                     item.content.recipelInfo.status == -1
                                   " placeholder="请选择" @change="MedicalCalculate()" style="width: 100%">
                                   <el-option :label="
-                                      (scope.row.drugStuffId.price).toFixed(4) +
+                                      fmtPrice(scope.row.drugStuffId.price, 4) +
                                       '/' +
                                       scope.row.drugStuffId.pack.name
                                     " :value="0"></el-option>
                                   <el-option :label="
-                                      (scope.row.drugStuffId.retailPrice).toFixed(4) +
+                                      fmtPrice(scope.row.drugStuffId.retailPrice, 4) +
                                       '/' +
                                       scope.row.drugStuffId.preparationUnit.name
-                                    " :value="1"></el-option>
+                                    " :value="1" :disabled="!scope.row.drugStuffId.retailPrice"></el-option>
                                 </el-select>
                               </template>
                             </el-table-column>
@@ -1605,7 +1605,7 @@
                           </el-table-column>
                           <el-table-column prop="salePrice" label="单价" width="120">
                             <template slot-scope="scope">
-                              {{ (scope.row.salePrice).toFixed(4) }}/{{
+                              {{ fmtPrice(scope.row.salePrice, 4) }}/{{
                                 scope.row.unit.name
                               }}
                             </template>
@@ -1673,7 +1673,7 @@
                         </el-table-column>
                         <el-table-column label="单价" align="center">
                           <template slot-scope="scope">
-                            {{ (scope.row.drugStuffId.price).toFixed(4) }}/{{
+                            {{ fmtPrice(scope.row.drugStuffId.price, 4) }}/{{
                               scope.row.drugStuffId.pack.name
                             }}
                           </template>
@@ -1738,7 +1738,7 @@
                             <template slot-scope="scope">
                               {{
                                 scope.row.stuffType === "4"
-                                  ? (scope.row.stuff.priceOutSell).toFixed(2) +
+                                  ? fmtPrice(scope.row.stuff.priceOutSell, 2) +
                                   "/" +
                                   scope.row.stuff.packUnit.name
                                   : scope.row.salePrice +
@@ -1819,7 +1819,7 @@
                             <template slot-scope="scope">
 															<span v-if="scope.row.stuffType === '3'">
 																{{
-                                  (scope.row.drugStuffId.price).toFixed(4) +
+                                  fmtPrice(scope.row.drugStuffId.price, 4) +
                                   "/" +
                                   scope.row.drugStuffId.pack.name
                                 }}
@@ -1827,7 +1827,7 @@
                               <span v-if="scope.row.stuffType === '4'">
 																{{
                                   scope.row.isUnpackSell == 0
-                                    ? (scope.row.drugStuffId.price).toFixed(4) +
+                                    ? fmtPrice(scope.row.drugStuffId.price, 4) +
                                     "/" +
                                     scope.row.drugStuffId.pack.name
                                     : scope.row.drugStuffId.retailPrice +
@@ -1900,7 +1900,7 @@
                             <template slot-scope="scope">
 															<span v-if="scope.row.stuffType === '3'">
 																{{
-                                  (scope.row.drugStuffId.price).toFixed(4) +
+                                  fmtPrice(scope.row.drugStuffId.price, 4) +
                                   "/" +
                                   scope.row.drugStuffId.pack.name
                                 }}
@@ -1908,7 +1908,7 @@
                               <span v-if="scope.row.stuffType === '4'">
 																{{
                                   scope.row.isUnpackSell == 0
-                                    ? (scope.row.drugStuffId.price).toFixed(4) +
+                                    ? fmtPrice(scope.row.drugStuffId.price, 4) +
                                     "/" +
                                     scope.row.drugStuffId.pack.name
                                     : scope.row.drugStuffId.retailPrice +
@@ -2064,7 +2064,7 @@
                           scope.row.stuffType == '0') ||
                         scope.row.stuffType == '2'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.pack.name
                       }}
 										</span>
@@ -2074,7 +2074,7 @@
                           scope.row.stuffType == '0') ||
                         scope.row.stuffType == '2'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.preparationUnit.name
                       }}
 										</span>
@@ -2263,7 +2263,7 @@
                         scope.row.isUnpackSell == 0 &&
                         scope.row.stuffType == '1'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.pack.name
                       }}
 										</span>
@@ -2271,7 +2271,7 @@
                         scope.row.isUnpackSell == 1 &&
                         scope.row.stuffType == '1'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.preparationUnit.name
                       }}
 										</span>
@@ -2515,7 +2515,7 @@
                   </el-table-column>
                   <el-table-column prop="unitPrice" label="单价" width="120">
                     <template slot-scope="scope">
-											<span>{{ (scope.row.unitPrice).toFixed(4) }}元/{{
+											<span>{{ fmtPrice(scope.row.unitPrice, 4) }}元/{{
                           scope.row.isUnpackSell == 1
                             ? scope.row.drugStuffId.preparationUnit.name
                             : scope.row.drugStuffId.pack.name
@@ -2620,7 +2620,7 @@
                 </el-table-column>
                 <el-table-column label="单价" width="120" align="center">
                   <template slot-scope="scope">
-                    {{ (scope.row.drugStuffId.price).toFixed(4) }}/{{
+                    {{ fmtPrice(scope.row.drugStuffId.price, 4) }}/{{
                       scope.row.drugStuffId.pack.name
                     }}
                   </template>
@@ -2645,7 +2645,7 @@
 
                 <el-table-column prop="unitPrice" label="单价" width="120">
                   <template slot-scope="scope">
-										<span>{{ (scope.row.unitPrice).toFixed(4) }}元/{{
+										<span>{{ fmtPrice(scope.row.unitPrice, 4) }}元/{{
                         scope.row.isUnpackSell == 1
                           ? scope.row.drugStuffId.preparationUnit.name
                           : scope.row.drugStuffId.pack.name
@@ -2956,7 +2956,7 @@
                           scope.row.stuffType == '0') ||
                         scope.row.stuffType == '2'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.pack.name
                       }}
 										</span>
@@ -2966,7 +2966,7 @@
                           scope.row.stuffType == '0') ||
                         scope.row.stuffType == '2'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.preparationUnit.name
                       }}
 										</span>
@@ -3064,7 +3064,7 @@
                         scope.row.isUnpackSell == 0 &&
                         scope.row.stuffType == '1'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.pack.name
                       }}
 										</span>
@@ -3072,7 +3072,7 @@
                         scope.row.isUnpackSell == 1 &&
                         scope.row.stuffType == '1'
                       ">
-											{{ (scope.row.unitPrice).toFixed(4) }}/{{
+											{{ fmtPrice(scope.row.unitPrice, 4) }}/{{
                         scope.row.drugStuffId.drug.preparationUnit.name
                       }}
 										</span>
@@ -3235,7 +3235,7 @@
                   </el-table-column>
                   <el-table-column prop="unitPrice" label="单价" width="120">
                     <template slot-scope="scope">
-											<span>{{ (scope.row.unitPrice).toFixed(4) }}元/{{
+											<span>{{ fmtPrice(scope.row.unitPrice, 4) }}元/{{
                           scope.row.isUnpackSell == 1
                             ? scope.row.drugStuffId.preparationUnit.name
                             : scope.row.drugStuffId.pack.name
@@ -3341,7 +3341,7 @@
                 </el-table-column>
                 <el-table-column label="单价" width="120" align="center">
                   <template slot-scope="scope">
-                    {{ (scope.row.drugStuffId.price).toFixed(4) }}/{{
+                    {{ fmtPrice(scope.row.drugStuffId.price, 4) }}/{{
                       scope.row.drugStuffId.pack.name
                     }}
                   </template>
@@ -3367,7 +3367,7 @@
 
                 <el-table-column prop="unitPrice" label="单价" width="120">
                   <template slot-scope="scope">
-										<span>{{ (scope.row.unitPrice).toFixed(4) }}元/{{
+										<span>{{ fmtPrice(scope.row.unitPrice, 4) }}元/{{
                         scope.row.isUnpackSell == 1
                           ? scope.row.drugStuffId.preparationUnit.name
                           : scope.row.drugStuffId.pack.name
@@ -7133,6 +7133,14 @@
           this.$refs['additionalCharge'].slice(-2, -1)[0].focus()
           console.log("++++++++++++++++++++++", this.$refs['additionalCharge'])
         })
+      },
+      // 空值安全的价格格式化（避免 retailPrice 为 null 时 toFixed 抛错导致表格整行渲染中断）
+      fmtPrice(value, digits) {
+        let num = Number(value);
+        if (value === null || value === undefined || isNaN(num)) {
+          num = 0;
+        }
+        return num.toFixed(digits === undefined ? 2 : digits);
       },
       getDataFilterTable(data, isExtra, item) {
         let arr = [];
