@@ -13,30 +13,8 @@ module.exports = {
 
     // proxTable 处理跨域问题
     proxyTable: {
-      '/token': {
-        target: 'http://61.172.179.30:17025/api', //远程诊疗token请求地址
-        ws: true,
-        changOrigin: true, //允许跨域
-        pathRewrite: {
-          '^/token': '/' //请求的时候使用这个api就可以
-        }
-      },
-      '/apis': {
-        target: 'http://61.172.179.30:17026/api', //远程诊疗请求地址
-        ws: true,
-        changOrigin: true, //允许跨域
-        pathRewrite: {
-          '^/apis': '/' //请求的时候使用这个api就可以
-        }
-      },
       '/api': {
-        // target: 'http://36.137.36.185:7416',
-        // target: 'http://61.172.179.73:5016',
-        // target: 'http://61.172.179.48:19016',
-        // target: 'http://61.172.179.73:5016',
         target: 'http://127.0.0.1:7016',
-        // target: 'http://192.168.0.105:7016',
-        // target: 'http://36.:7016',
         pathRewrite: {
           '^/api': '/'
         }

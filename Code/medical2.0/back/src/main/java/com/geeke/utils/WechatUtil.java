@@ -28,8 +28,17 @@ import java.util.*;
 @Slf4j(topic = "WechatUtils")
 @Component
 public class WechatUtil {
-	private static final String appId = "wx3558376f22f9954d";
-	private static final String secret = "da49a1076e9a418f055aaf9101e4b2e9";
+	// 不再硬编码；默认不配置即关闭微信外联，避免凭据泄露与误调用
+	private static final String appId = System.getenv("WX_APP_ID");
+	private static final String secret = System.getenv("WX_APP_SECRET");
+	// 默认指向本机不可达地址：即使误配了凭据也不会产生外部请求；如需启用请显式设置 WX_API_BASE
+	private static final String apiBase = System.getenv().getOrDefault("WX_API_BASE", "http://127.0.0.1:1");
+
+	private static void requireEnabled() {
+		if (appId == null || appId.trim().isEmpty() || secret == null || secret.trim().isEmpty()) {
+			throw new IllegalStateException("微信接口已关闭（未配置 WX_APP_ID/WX_APP_SECRET）");
+		}
+	}
 
 	/**
 	 * 获取小程序code换取openid、session_key
@@ -38,8 +47,8 @@ public class WechatUtil {
 	 * @return
 	 */
 	public static JSONObject getOpenId(String code) {
-
-		String url = "https://api.weixin.qq.com/sns/jscode2session?appid=" + appId
+		requireEnabled();
+		String url = apiBase + "/sns/jscode2session?appid=" + appId
 				+ "&secret=" + secret + "&js_code=" + code + "&grant_type=authorization_code";
 		PrintWriter out = null;
 		BufferedReader in = null;
@@ -93,7 +102,8 @@ public class WechatUtil {
 	}
 
 	public static JSONObject getToken() {
-		String url = "https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid="+appId+"&secret="+secret;
+		requireEnabled();
+		String url = apiBase + "/cgi-bin/token?grant_type=client_credential&appid="+appId+"&secret="+secret;
 		PrintWriter out = null;
 		BufferedReader in = null;
 		String line;
@@ -148,7 +158,8 @@ public class WechatUtil {
 
 	//获取手机号
 	public static JSONObject getPhoneNumber(String code,String token){
-		String url = "https://api.weixin.qq.com/wxa/business/getuserphonenumber?access_token="+token;
+		requireEnabled();
+		String url = apiBase + "/wxa/business/getuserphonenumber?access_token="+token;
 		PrintWriter out = null;
 		BufferedReader in = null;
 		String line;

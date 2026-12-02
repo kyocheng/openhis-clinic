@@ -57,6 +57,27 @@ const MIME = {
 
 const INDEX_HTML = path.join(ROOT, 'index.html');
 
+// 安全响应头：禁止外部脚本/样式/图片/iframe/接口请求，阻断残留外链
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join('; ');
+
+function setSecurityHeaders(res) {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+}
+
 function log(...args) {
   const ts = new Date().toLocaleString('zh-CN', { hour12: false });
   console.log(`[${ts}] [frontend]`, ...args);
@@ -67,6 +88,7 @@ function mimeOf(file) {
 }
 
 function sendFile(res, file, status) {
+  setSecurityHeaders(res);
   fs.stat(file, (err, stat) => {
     if (err || !stat.isFile()) return sendIndex(res, status);
     res.writeHead(status || 200, {
@@ -79,6 +101,7 @@ function sendFile(res, file, status) {
 }
 
 function sendIndex(res, status) {
+  setSecurityHeaders(res);
   fs.readFile(INDEX_HTML, (err, buf) => {
     if (err) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });

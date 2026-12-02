@@ -88,7 +88,7 @@ export const getHistoryRecipel = (search) =>
             str = '&recipelInfoId=' + params.recipelInfoId
         }
 
-        window.open('http://localhost:9999/ureport/preview?_u=Newtouch:'+ type +'.ureport.xml' + str + '&type=0')
+        window.open(process.env.BASE_API + '/ureport/preview?_u=Newtouch:'+ type +'.ureport.xml' + str + '&type=0')
         // request({
         //     url: '/ureport/preview?_u=mysql:recipel.ureport.xml&_t=1,6,7,8,9&id=' + params.id + str,
         //     method: 'get'

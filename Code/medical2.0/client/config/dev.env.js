@@ -1,25 +1,13 @@
 'use strict'
 const merge = require('webpack-merge')
-const prodEnv = require('./prod.env')
 
-// module.exports = merge(prodEnv, {
 module.exports = merge({
   NODE_ENV: '"development"',
-  // BASE_API: '"http://10.1.1.116:9999/api"'
-  // BASE_API: '"/api"',	//proxy table启用时，只需要指定访问的路径
-  BASE_API: '"/api"',	//proxy table启用时，只需要指定访问的路径
+  BASE_API: '"/api"',
 
-
-
-  // 报表地址配置
-  // REPORT_CLIENT_URL: '"http://localhost:9528/"',
-  // REPORT_SERVER_URL: '"http://localhost:8081/"',
-  REPORT_CLIENT_URL: '"http://59.80.34.149:8099/dataease-dev/frontend/"',
-  REPORT_SERVER_URL: '"http://59.80.34.149:8099/dataease-dev/backend/"',
-
-  // 文件在线预览地址
-  // FILE_PREVIEW_URL: '"http://377328t1x9.zicp.vip:52265/"',
-  // kkFile在线预览地址
-  // KK_FILE_URL: '"http://192.168.0.4:8012/onlinePreview?url="',
+  // 报表/文件预览地址：默认留空，走同源；如确需外部服务，请在本地环境中显式配置并自行评估。
+  // REPORT_CLIENT_URL: '""',
+  // REPORT_SERVER_URL: '""',
+  // FILE_PREVIEW_URL: '""',
+  // KK_FILE_URL: '""',
 })
-

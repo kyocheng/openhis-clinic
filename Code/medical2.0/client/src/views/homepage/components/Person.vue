@@ -1,7 +1,7 @@
 <template>
   <el-card class="index-module-card" :class="{ panelBg: isPanelStyle }">
     <div class="personal-message-box">
-      <el-avatar :size="70" src="https://picsum.photos/200/200"></el-avatar>
+      <el-avatar :size="70" icon="el-icon-user-solid"></el-avatar>
       <span class="user-title">超级管理员</span>
       <div class="btn-box">
         <span @click="exitEdit" v-show="isPanelStyle" :class="{ exitBtn: isPanelStyle }">退出编辑</span>

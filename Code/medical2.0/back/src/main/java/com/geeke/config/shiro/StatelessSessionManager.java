@@ -47,9 +47,6 @@ public class StatelessSessionManager extends DefaultWebSessionManager {
         // 从请求头中获取token
         HttpServletRequest httpRequest = WebUtils.toHttp(servletRequest);
         String token = httpRequest.getHeader(HEADER_TOKEN_NAME);
-        if (token == null) {  // 通过url参数传递token
-            token = httpRequest.getParameter("token");
-        }
         // 判断是否有值
         if (StringUtils.isNoneBlank(token)) {
             // 设置当前session状态

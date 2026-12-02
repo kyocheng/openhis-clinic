@@ -57,7 +57,6 @@
   import BaseUI from '@/views/components/baseUI'
   import { getLocalToken } from '@/utils/auth'
 
-  let Base64 = require('js-base64').Base64
   export default {
     extends: BaseUI,
     name: "uploadFile",
@@ -182,13 +181,26 @@
        this.value.uploads = fileList
        this.$emit("getFileList",this.fileList)
       },
-      onViewFileList(index, row) { // 预览
-        let suffix = row.name.substring(row.name.lastIndexOf("."))
-        let fileId = row.id + "" + suffix // 拼接参数，文件ID + 后缀名
-        let token = getLocalToken()
-        // 文件流访问路径
-        let url = process.env.FILE_PREVIEW_URL + `sys/sysSeting/getFile/` + fileId + `?token=` + token
-        window.open(process.env.KK_FILE_URL + encodeURIComponent(Base64.encode(url)));
+      onViewFileList(index, row) { // 预览：通过带 X-Token 的请求取回内容，避免 token 出现在 URL/外部预览服务
+        getFiled(row.id).then((res) => {
+          if (!res || res.code !== '100' || !res.data || !res.data.base64Str) {
+            this.$message.error('文件预览失败')
+            return
+          }
+          const bin = window.atob(res.data.base64Str)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i)
+          }
+          const mime = res.data.fileType && res.data.fileType.indexOf('/') > -1
+            ? res.data.fileType
+            : 'application/octet-stream'
+          const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+          window.open(url)
+          setTimeout(() => URL.revokeObjectURL(url), 60000)
+        }).catch(() => {
+          this.$message.error('文件预览失败')
+        })
       },
       onRemoveViewFile(index, row) {
         this.$confirm(`确定移除 ${ row.name }吗？`, '确认', {

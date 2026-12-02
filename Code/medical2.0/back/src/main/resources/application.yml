@@ -34,10 +34,11 @@ spring:
          max-active: 8      # 最大连接数（负数表示没有限制）
          max-wait: -1       # 最大阻塞等待时间（负数表示没有限制）
   hosconfig:
-    hos-token-url: http://61.172.179.73:41150 # 获取院版token的url
-    hos-data-server-url: http://61.172.179.73:41149 #获取院版数据的url
-    app-id: Oh_Newtouch_Clinic # 院版对应的appid
-    organize-id: 6d5752a7-234a-403e-aa1c-df8b45d3469f #院版对应的organizeid
+    enabled: false # 院版 HIS 同步默认关闭；关闭后不会发起任何外部请求
+    hos-token-url: http://127.0.0.1:41150 # 仅保留本机占位，启用时需显式改到内网地址
+    hos-data-server-url: http://127.0.0.1:41149
+    app-id: ${HOS_APP_ID:} # 如确需启用，请通过 HOS_APP_ID 环境变量注入
+    organize-id: ${HOS_ORGANIZE_ID:} # 如确需启用，请通过 HOS_ORGANIZE_ID 环境变量注入
 mybatis:
   mapperLocations: classpath*:/mapper/**/*.xml
   configuration:

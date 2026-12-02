@@ -42,10 +42,6 @@ public class AjaxPermissionsAuthorizationFilter extends FormAuthenticationFilter
     	HttpServletRequest httpRequest = WebUtils.toHttp(request);
 		String token = httpRequest.getHeader("X-Token");
 
-		if( token == null ) {  // 通过url参数传递token
-			token = httpRequest.getParameter("token");
-		}
-		
     	if(token == null ) {
     		logger.info("Can not get token from the hearder of {} ", httpRequest.getRequestURI());
     		return false;

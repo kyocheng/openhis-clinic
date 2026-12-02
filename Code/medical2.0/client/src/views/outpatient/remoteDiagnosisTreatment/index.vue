@@ -556,28 +556,8 @@
               this.$message.warning("音视频会议接口返回异常：会议房间已过期，请使用其他房间号！")
 
             } else if (response.data.BusData.code === 10000) {
-              this.conferenceReturn = response.data.BusData
-              // window.open('https://61.172.179.30:17015/' + this.conferenceReturn.data.roompath,'_blank')
-              var i = {
-                "rtcuserid": this.conferenceReturn.data.rtcuserid,
-                  "roomid": this.conferenceReturn.data.roomid,
-                  "username": this.conferenceReturn.data.username,
-                  "roompath": this.conferenceReturn.data.roompath,
-                  "organization": this.conferenceReturn.data.organization,
-                  "device": this.conferenceReturn.data.device
-              }
-              // var a = 'https://61.172.179.30:17015/' + this.conferenceReturn.data.roompath
-              // console.log(i,a)
-              var child = window.open('https://61.172.179.30:17015/' + this.conferenceReturn.data.roompath);
-              setTimeout(function () {
-                child.postMessage(i, "*");
-              }, 3000);
-
-              this.$message.success("会议加入成功！")
-              /*setTimeout(() =>{
-                window.postMessage(i,a,i)
-              },2000)*/
-
+              // 外部音视频会议地址已关闭，避免把患者/医生信息发送到第三方
+              this.$message.warning("远程会诊外链已关闭，请联系管理员配置本地会诊系统")
             }
           })
           .catch(function (error) {

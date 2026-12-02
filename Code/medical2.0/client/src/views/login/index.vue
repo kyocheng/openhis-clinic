@@ -104,7 +104,7 @@
 <script>
 import { getToken } from "@/api/auth";
 import BaseUI from "@/views/components/baseUI";
-import { listSysSetingAll, getFirmList } from "@/api/sys/sysSeting.js";
+import { getLoginSetting, getFirmList } from "@/api/sys/sysSeting.js";
 import {
   setLocalToken,
   setLocalCurrentUser,
@@ -134,8 +134,8 @@ export default {
       baseApi: process.env.BASE_API,
       displayLoading: false,
       loginForm: {
-        username: process.env.NODE_ENV == "development" ? "1824422426" : "", //system  1824422426
-        password: process.env.NODE_ENV == "development" ? "123456" : "",
+        username: "",
+        password: "",
       },
       rules: {
         username: [
@@ -176,29 +176,23 @@ export default {
     }),
 
     getSysSetting() {
-      let parmas = {};
-      listSysSetingAll(parmas)
+      // 登录页只读取公开的品牌信息（不含其他系统设置），且图片使用本地资源
+      getLoginSetting()
         .then((response) => {
-          if (response.code == 100) {
-            let result = response.data[0];
-            this.sysData.sysName = result.sysName;
-            this.sysData.sysAbbrname = result.sysAbbrname;
-            this.sysData.loginBgcolor = result.loginBgcolor;
-            this.sysData.loginLayout = result.loginLayout;
-            this.sysData.projectLogo = `${this.baseApi}/sys/sysSeting/getFile/1`;
-            this.sysData.loginLogo = `${this.baseApi}/sys/sysSeting/getFile/2`;
-            this.sysData.sysLogo = `${this.baseApi}/sys/sysSeting/getFile/3`;
-            // this.sysData.favicon = `${this.baseApi}/sys/sysSeting/getFile/4`;
-            this.sysData.loginBg = `${this.baseApi}/sys/sysSeting/getFile/5`;
-            this.sysData.loginGraph = `${this.baseApi}/sys/sysSeting/getFile/6`;
+          if (response.code == 100 && response.data) {
+            let result = response.data;
+            this.sysData.sysName = result.sysName || "";
+            this.sysData.sysAbbrname = result.sysAbbrname || "";
+            this.sysData.loginBgcolor = result.loginBgcolor || "";
+            this.sysData.loginLayout = result.loginLayout || "simple-center";
             setLocalSysSetting(this.sysData);
-
-            // this.changeFavicon(this.sysData.favicon);
             this.changeWebTitle(this.sysData.sysAbbrname);
           }
+          this.sysData.loginGraph = this.loginSubBg;
           this.isLoaded = true;
         })
         .catch((error) => {
+          this.sysData.loginGraph = this.loginSubBg;
           this.isLoaded = true;
         });
     },

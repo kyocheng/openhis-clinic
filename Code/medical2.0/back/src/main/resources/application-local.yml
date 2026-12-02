@@ -1,5 +1,5 @@
 # 本机原生部署专用 profile（deploy/start.sh 以 --spring.profiles.active=local 启动）
-# 与 application-demo.yml 的区别：数据源指向本机 MySQL，关闭 Redis 缓存。
+# 数据源指向本机 MySQL，关闭 Redis 缓存。
 server:
   port: 7016
   address: 127.0.0.1

@@ -60,7 +60,6 @@ export default function () {
         }
     
         if (!this.chalk) {
-          // const url = `https://unpkg.zhimg.com/element-ui@${version}/lib/theme-chalk/index.css`
           const url = 'static/lib/element/theme-chalk@2.15.6.css'
           await this.getCSSString(url, 'chalk')
         }

@@ -63,62 +63,26 @@ public class ShiroConfiguration {
          /* 过滤链定义，从上向下顺序执行，一般将 / ** 放在最为下边:这是一个坑呢，一不小心代码就不好使了;
           authc:所有url都必须认证通过才可以访问; anon:所有url都都可以匿名访问 */
 
-		// camunda 加载流程示意图
-        filterChainDefinitionMap.put("/rest/process-definition/*/diagram", "anon");
-
-        filterChainDefinitionMap.put("/websocket/**", "anon");
+		// 说明：只保留登录、登录页配置、品牌图片、静态资源、错误页为匿名；
+		// 其余接口（含 UReport 设计器、文件下载、门诊日志、院版同步、微信、Swagger）全部要求登录。
 
         filterChainDefinitionMap.put("/auth/token", "anon");
-        filterChainDefinitionMap.put("/auth/getToken", "anon");
         filterChainDefinitionMap.put("/auth/getUserTenant", "anon");
+        filterChainDefinitionMap.put("/auth/loginSetting", "anon");
         filterChainDefinitionMap.put("/auth/loginedtocken", "anon");
-        filterChainDefinitionMap.put("/auth/wxToken", "anon");
-        filterChainDefinitionMap.put("/auth/allActiveUsers", "anon");
 
-        //院版获取诊所信息放行
-        filterChainDefinitionMap.put("/hosdata/HosCollectData/listAll", "anon");
-
-//        //测试放行
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/listAll", "anon");
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/getHosDrugs", "anon");
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/test", "anon");
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/HisDrugsToClinic", "anon");
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/getHosMaterials", "anon");
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/HisMaterialsToClinic", "anon");
-//        filterChainDefinitionMap.put("/hosdata/HosCollectData/getHosInstitutions", "anon");
-//          filterChainDefinitionMap.put("/hosdata/HosDepartmentStorage/getHosDrugsStorage", "anon");
-
-//        关于微信用户登陆
-        filterChainDefinitionMap.put("/wxUser/initLogin","anon");
-        filterChainDefinitionMap.put("/wxUser/getCode","anon");
-        filterChainDefinitionMap.put("/wxUser/getPhone","anon");
-
-        // 大屏排班放行
-        filterChainDefinitionMap.put("/auth/userLoginStatus","anon");
-
-        filterChainDefinitionMap.put("/toll/outpatientLog/list","anon");
-
+        // 登录页/系统设置使用的品牌图片（仅 sys_seting 关联的图片）
+        filterChainDefinitionMap.put("/sys/sysSeting/getBrandFile/**", "anon");
 
         filterChainDefinitionMap.put("/", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/1", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/2", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/3", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/4", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/5", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/6", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/getFile/**", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/filedownload/**", "anon");
-        filterChainDefinitionMap.put("/sys/sysSeting/listAll", "anon");
         filterChainDefinitionMap.put("/static/**", "anon");
-        filterChainDefinitionMap.put("/login/auth", "anon");
-        filterChainDefinitionMap.put("/login/logout", "anon");
         filterChainDefinitionMap.put("/error", "anon");
+
+        // UReport 仅开放预览，设计器/保存/数据源配置必须登录
+        filterChainDefinitionMap.put("/ureport/designer", "authc");
+        filterChainDefinitionMap.put("/ureport/designer/**", "authc");
         filterChainDefinitionMap.put("/ureport/**", "anon");
-       // filterChainDefinitionMap.put("/outpatient/patient/**", "anon");
-        filterChainDefinitionMap.put("/swagger-ui.html","anon");
-        filterChainDefinitionMap.put("/webjars/**","anon");
-        filterChainDefinitionMap.put("/v2/**","anon");
-        filterChainDefinitionMap.put("/swagger-resources/**","anon");
+
         filterChainDefinitionMap.put("/**", "authc");
         shiroFilterFactoryBean.setFilterChainDefinitionMap(filterChainDefinitionMap);
         return shiroFilterFactoryBean;

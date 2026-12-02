@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "spring.hosconfig")
 public class HosConfigProperties {
+    /** 院版 HIS 同步开关；默认关闭，关闭后不会发起任何外部请求 */
+    private boolean enabled = false;
     private String hosDataServerUrl;
     private String hosTokenUrl;
     private String AppId;

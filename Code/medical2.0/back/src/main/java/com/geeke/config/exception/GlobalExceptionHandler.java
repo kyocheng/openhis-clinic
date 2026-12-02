@@ -39,8 +39,9 @@ public class GlobalExceptionHandler {
         jsonObject.put(Constants.RETURN_CODE, ErrorEnum.E_400.getErrorCode());
         jsonObject.put(Constants.RETURN_MSG, ErrorEnum.E_400.getErrorMsg());
         jsonObject.put(Constants.RETURN_MSG_TYPE, Constants.MSG_TYPE_ERROR);
+        // 不向前端返回异常类名/文件行号，详细信息只写服务端日志
         JSONObject errorObject = new JSONObject();
-        errorObject.put("errorLocation", e.toString() + "    错误位置:" + errorPosition);
+        errorObject.put("errorLocation", "系统处理异常，请联系管理员");
         jsonObject.put(Constants.RETURN_DATA, errorObject);
         logger.error("异常", e);
         return jsonObject;

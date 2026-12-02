@@ -1,23 +1,17 @@
 <template>
+  <div style="padding: 40px;">
+    <el-alert
+      title="该功能已停用"
+      type="info"
+      :closable="false"
+      show-icon
+      description="原页面为第三方外链（随访/大屏），已按安全要求关闭外部访问。"
+    />
+  </div>
 </template>
+
 <script>
-  import Vue from 'vue'
-  export default {
-    methods: {
-      openRegistration(){
-        let page = window.open('http://61.172.179.73:5019')
-        // let page = window.open('http://61.172.179.48:19028/')
-        page.onload=()=>{
-          page.document.title = "新致云诊所"
-        }
-      },
-    },
-    data() {
-      return {
-      }
-    },
-    mounted() {
-      this.openRegistration();
-    },
-  }
+export default {
+  name: 'ExternalLinkDisabled'
+}
 </script>

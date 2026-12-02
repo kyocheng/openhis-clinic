@@ -1,7 +1,6 @@
 package com.geeke.utils;
 
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
@@ -63,11 +62,9 @@ public class JwtUtils {
 		SecretKey key = generalKey();
 		JwtBuilder builder = Jwts.builder().setId(id).setIssuedAt(now).setSubject(subject).signWith(signatureAlgorithm,
 				key);
-		if (ttlMillis >= 0) {
-			// long expMillis = nowMillis + ttlMillis;
-			// Date exp = new Date(expMillis);
-			// builder.setExpiration(exp);
-			
+		if (ttlMillis > 0) {
+			long expMillis = nowMillis + ttlMillis;
+			builder.setExpiration(new Date(expMillis));
 			SecurityUtils.getSubject().getSession().setTimeout(ttlMillis);  // session到期时间
 		}
 		return builder.compact();
@@ -82,17 +79,11 @@ public class JwtUtils {
 	 */
 	public Claims parseJWT(String jwt) {
 		SecretKey key = generalKey();
-		Claims claims;
-        try {
-            claims = Jwts.parser()
-                    .setSigningKey(key) // 设置标识名
-                    .parseClaimsJws(jwt)  //解析token
-                    .getBody();
-        } catch (ExpiredJwtException e) {
-            claims = e.getClaims();
-        }
-		
-		return claims;
+		// 过期、签名错误等一律抛出，由调用方拒绝访问
+		return Jwts.parser()
+				.setSigningKey(key)
+				.parseClaimsJws(jwt)
+				.getBody();
 	}
 
 	public long getTtlMillis() {

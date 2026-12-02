@@ -1,15 +1,12 @@
 'use strict'
 module.exports = {
   NODE_ENV: '"test"',
-  BASE_API: '"http://59.80.34.149:8099/lease-backend-demo"',
-  WEB_SOCKET_URL:'"ws://59.80.34.149:8099/lease-backend-demo/websocket/"',
+  BASE_API: '"/api"',
+  WEB_SOCKET_URL: '""',
 
-  // 报表地址配置
-  REPORT_CLIENT_URL: '"http://59.80.34.149:8099/dataease-test/frontend/"',
-  REPORT_SERVER_URL: '"http://59.80.34.149:8099/dataease-test/backend/"',
-
-  // 文件在线预览地址
-  FILE_PREVIEW_URL: '"http://59.80.34.149:8099/lease-backend-demo/"',
-  // kkFile在线预览地址
-  KK_FILE_URL: '"http://59.80.34.149:8099/ffview/onlinePreview?url="',
+  // 报表/文件预览默认走同源，避免构建产物包含外部地址
+  REPORT_CLIENT_URL: '""',
+  REPORT_SERVER_URL: '""',
+  FILE_PREVIEW_URL: '""',
+  KK_FILE_URL: '""'
 }

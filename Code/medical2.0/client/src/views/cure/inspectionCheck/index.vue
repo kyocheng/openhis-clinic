@@ -624,7 +624,7 @@ export default {
       //   document.body.appendChild(elink)
       //   elink.click()
       //   document.body.removeChild(elink)
-     window.open("http://192.168.0.31:8099/ffview/onlinePreview?url=" + encodeURIComponent(Base64.encode(row)));
+     this.$message.warning('在线预览服务未配置，已关闭外部预览');
     },
     // 将base64转换为blob
     dataURLtoBlob: function (dataurl) {

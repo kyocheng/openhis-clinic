@@ -72,17 +72,18 @@ public class SearchParams implements Serializable {
 		// 排序只存在三种情况：“”， ASC，DESC
 		if (StringUtils.isNotBlank(this.columnName)) {
 			String columnName = this.columnName.trim();
-			if (columnName.indexOf("`") >= 0) {
+			// 只允许标识符，可选 table.column；禁止引号、分号、空格、括号、注释等
+			if (!columnName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)?")) {
 				throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_60001, "排序字段包含非法字符"));
 			}
 			if (StringUtils.isNotBlank(this.order)) {
 				if (!Arrays.asList(ORDER_LIST).contains(this.order.toLowerCase(Locale.ROOT).trim())) {
 					throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_60001, "排序方式包含非法字符"));
 				} else {
-					return "`" + columnName + "` " + this.order;
+					return columnName + " " + this.order;
 				}
 			} else {
-				return "`" + columnName + "`";
+				return columnName;
 			}
 		}
 		return null;

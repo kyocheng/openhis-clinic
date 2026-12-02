@@ -394,19 +394,6 @@
             <div slot="header" style="padding: 5px 0px; font-size: 14px; font-weight: bold">
               <span>病历</span>
               <div style="float: right; margin-top: -3px; display: flex">
-                <!-- <el-upload
-                                    class="upload-demo"
-                                    ref="upload"
-                                    action="https://jsonplaceholder.typicode.com/posts/"
-                                    :on-preview="handleFilePreview"
-                                    :on-remove="handleFileRemove"
-                                    :on-progress="handleFileProgress"
-                                    :on-change="handleFileBeforeUpload"
-                                    :file-list="fileList"
-                                    :show-file-list="true"
-                                    :auto-upload="false">
-                                    <el-button type="text" slot="trigger"><i class="el-icon-upload2 el-icon--right"></i>上传附件</el-button>
-                                </el-upload> -->
 
                 <!-- <el-button type="text"><i class="el-icon-upload2 el-icon--right"></i>上传附件</el-button> -->
                 <div>

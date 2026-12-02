@@ -11,9 +11,17 @@ export const getFiled = (id) =>
         url:'/sys/sysSeting/getFiled/'+id,
         method:'get'
     })
-export const getFirmList = (loginName,password) =>
+export const getFirmList = (loginName, password) =>
     request({
-        url: `/auth/getUserTenant?loginName=${loginName}&password=${password}`,
+        url: '/auth/getUserTenant',
+        method: 'post',
+        data: { loginName, password }
+    })
+
+// 登录页公开品牌配置（不返回密码等敏感字段）
+export const getLoginSetting = () =>
+    request({
+        url: '/auth/loginSetting',
         method: 'get'
     })
 

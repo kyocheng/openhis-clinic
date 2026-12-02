@@ -47,6 +47,9 @@ public class SysFileService extends CrudService<SysFileDao, SysFile>{
     @Override
     public SysFile get(String id) {
         SysFile sysFile = super.get(id);
+        if (sysFile == null) {
+            return null;
+        }
 
         List<Parameter> params = null;
         PageRequest pageRequest;

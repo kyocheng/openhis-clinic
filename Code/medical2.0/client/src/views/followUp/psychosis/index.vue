@@ -1,21 +1,17 @@
 <template>
-    <div>
-        <iframe src="http://61.172.179.73:5019/s/8421ad792ba54d7b923c0e3d41b075b0" frameborder=0 allowfullscreen style="width: 100%;height: 1000px;"></iframe>
-        <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
-    </div>
+  <div style="padding: 40px;">
+    <el-alert
+      title="该功能已停用"
+      type="info"
+      :closable="false"
+      show-icon
+      description="原页面为第三方外链（随访/大屏），已按安全要求关闭外部访问。"
+    />
+  </div>
 </template>
+
 <script>
 export default {
-    data(){
-        return{
-
-        }
-    },
-    methods:{
-
-    },
-    mounted(){
-
-    }
+  name: 'ExternalLinkDisabled'
 }
 </script>

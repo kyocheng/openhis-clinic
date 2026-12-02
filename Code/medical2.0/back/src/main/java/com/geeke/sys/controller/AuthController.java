@@ -12,9 +12,11 @@ import com.geeke.config.shiro.StatelessSessionManager;
 import com.geeke.org.entity.Company;
 import com.geeke.org.service.CompanyService;
 import com.geeke.sys.entity.PersonalTheme;
+import com.geeke.sys.entity.SysSeting;
 import com.geeke.sys.entity.Theme;
 import com.geeke.sys.service.LoginService;
 import com.geeke.sys.service.PersonalThemeService;
+import com.geeke.sys.service.SysSetingService;
 import com.geeke.sys.service.ThemeService;
 import com.geeke.utils.JwtUtils;
 import com.geeke.utils.ResultUtil;
@@ -67,6 +69,9 @@ public class AuthController {
     private PersonalThemeService personalThemeService;
 
     @Autowired
+    private SysSetingService sysSetingService;
+
+    @Autowired
     private RedisProperties redisProperties;
 
     /**
@@ -75,8 +80,13 @@ public class AuthController {
      * @param loginName
      * @return
      */
-    @RequestMapping("/getUserTenant")
-    public ResponseEntity<?> getUserTenant(@RequestParam(value = "loginName") String loginName, @RequestParam(value = "password") String password) {
+    @PostMapping("/getUserTenant")
+    public ResponseEntity<?> getUserTenant(@RequestBody Map<String, String> body) {
+        String loginName = body == null ? null : body.get("loginName");
+        String password = body == null ? null : body.get("password");
+        if (StringUtils.isNullOrEmpty(loginName) || password == null) {
+            return ResponseEntity.ok(ResultUtil.errorJson(ErrorEnum.E_10010));
+        }
 
         Subject currentUser = SecurityUtils.getSubject();
         UsernamePasswordToken token = new UsernamePasswordToken(loginName, password);
@@ -95,6 +105,23 @@ public class AuthController {
 
         List<Company> clinics = companyService.getClinicsByLoginName(loginName);
         return ResponseEntity.ok(clinics);
+    }
+
+    /**
+     * 登录页公开配置：只返回品牌信息，不暴露其他系统设置。
+     */
+    @GetMapping("/loginSetting")
+    public ResponseEntity<?> getLoginSetting() {
+        Map<String, Object> response = new HashMap<>();
+        List<SysSeting> list = sysSetingService.listAll(new ArrayList<>(), null);
+        if (list != null && !list.isEmpty()) {
+            SysSeting setting = list.get(0);
+            response.put("sysName", setting.getSysName());
+            response.put("sysAbbrname", setting.getSysAbbrname());
+            response.put("loginBgcolor", setting.getLoginBgcolor());
+            response.put("loginLayout", setting.getLoginLayout());
+        }
+        return ResponseEntity.ok(ResultUtil.successJson(response));
     }
 
     @PostMapping("/token")
@@ -330,7 +357,6 @@ public class AuthController {
         json.put("sessionId", SecurityUtils.getSubject().getSession().getId().toString());
         String token = jwtUtils.createJWT(json.toJSONString());
         response.put("token", token);
-        logger.info("User's token = {}", token);
         return response;
     }
 
@@ -347,7 +373,6 @@ public class AuthController {
         json.put("sessionId", SecurityUtils.getSubject().getSession().getId().toString());
         String token = jwtUtils.createJWT(json.toJSONString());
         response.put("token", token);
-        logger.info("User's token = {}", token);
         return response;
     }
 

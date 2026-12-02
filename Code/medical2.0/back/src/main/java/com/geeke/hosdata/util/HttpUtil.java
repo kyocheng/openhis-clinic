@@ -34,7 +34,14 @@ public class HttpUtil {
 
 
 
+    private void requireEnabled() {
+        if (!hosConfigProperties.isEnabled()) {
+            throw new IllegalStateException("院版 HIS 同步已关闭（spring.hosconfig.enabled=false）");
+        }
+    }
+
     public  JSONObject getHosData(SearchParams params, String apiUrl){
+        requireEnabled();
         Map<String, Object> data = new HashMap<>();
         Map<String, Object>  searchParams = new HashMap<>();
         Map<String, Object>  data2 = new HashMap<>();
@@ -74,6 +81,7 @@ public class HttpUtil {
      * @return
      */
      public  Boolean UpdateHosData(String apiUrl,String crkmxId){
+         requireEnabled();
          // 构造请求JSON数据
          JSONObject requestData = new JSONObject();
          JSONObject data = new JSONObject();
@@ -102,6 +110,7 @@ public class HttpUtil {
 
 
     public  String getHosToken(){
+        requireEnabled();
         Map<String, Object> data = new HashMap<>();
         data.put("AppId",hosConfigProperties.getAppId());
         data.put("Data", "API.Manage");

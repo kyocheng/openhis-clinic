@@ -5,7 +5,6 @@ import { getLocalToken } from '@/utils/auth'
 const service = axios.create({
     // api的base_url
     baseURL: process.env.REPORT_SERVER_URL,
-    // baseURL: 'http://59.80.34.149/dataease/backend/',
     // 请求超时时间
     timeout: 40000
 })

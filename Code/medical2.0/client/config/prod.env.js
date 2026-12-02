@@ -1,34 +1,13 @@
 'use strict'
 module.exports = {
   NODE_ENV: '"production"',
-   // 本地/同源部署：前端与后端经同一域名反代（nginx 或 deploy/frontend-server.js）
+  // 同源部署：前端与后端经同一域名反代（nginx 或 deploy/frontend-server.js）
   BASE_API: '"/api"',
-  // 如需直连远端演示环境，改回下面地址
-  // BASE_API: '"http://61.172.179.73:5003/lease-backend-test"',
-  // WEB_SOCKET_URL:'"ws://localhost:7020/lease-backend-test/websocket/"',
-  // BASE_API: '"http://192.168.10.201:7020/lease-backend-test"',
-  // WEB_SOCKET_URL:'"ws://192.168.10.201:7020/lease-backend-test/websocket/"',
-  // BASE_API: '"http://61.172.179.48:19020/lease-backend-test"',
-  // WEB_SOCKET_URL:'"ws://61.172.179.48:19020/lease-backend-test/websocket/"',
-  // WEB_SOCKET_URL:'"ws://61.172.179.73:5017/lease-backend-test/websocket/"',
-  // BASE_API: '"http://61.172.179.73:5017/lease-backend-test"',
-  // BASE_API: '"http://36.137.36.185:7417/lease-backend-test"',
-  // WEB_SOCKET_URL:'"ws://36.137.36.185:7417/lease-backend-test/websocket/"',
 
-  // 报表地址配置
-  // REPORT_CLIENT_URL: '"http://59.80.34.149/dataease/frontend/"',
-  // REPORT_SERVER_URL: '"http://59.80.34.149/dataease/backend/"',
-
-  // 文件在线预览地址
-  // FILE_PREVIEW_URL: '"http://localhost:7020/lease-backend-test/"',
-  // kkFile在线预览地址
-  // KK_FILE_URL: '"http://localhost:7018/onlinePreview?url="',
-  // FILE_PREVIEW_URL: '"http://61.172.179.48:19020/lease-backend-test/"',
-  // KK_FILE_URL: '"http://61.172.179.48:17018/onlinePreview?url="',
-  // FILE_PREVIEW_URL: '"http://36.137.36.185:7417/lease-backend-test/"',
-  // KK_FILE_URL: '"http://36.137.36.185:7417/onlinePreview?url="',
-  // FILE_PREVIEW_URL: '"http://61.172.179.73:5017/lease-backend-test/"',
-  // KK_FILE_URL: '"http://61.172.179.73:5017/onlinePreview?url="',
-
+  // 报表/在线预览默认关闭外部地址；如需外部服务，请显式配置并自行评估。
+  REPORT_CLIENT_URL: '""',
+  REPORT_SERVER_URL: '""',
+  REPORT_URL: '""',
+  FILE_PREVIEW_URL: '""',
+  KK_FILE_URL: '""'
 }
-

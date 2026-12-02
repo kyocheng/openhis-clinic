@@ -83,7 +83,6 @@
         //   let width = screen.availWidth;
         //   let height = screen.availHeight;
         // window.open(
-        //   'https://www.hightopo.com/demo/Seari_AirPort',
         //   "screenView",
         //   "menubar=0,scrollbar=0,resizable=1,location=no,status=0, top=10, left=10, width=" + width + ", height=" + height
         // );

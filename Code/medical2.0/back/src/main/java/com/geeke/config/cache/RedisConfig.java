@@ -36,25 +36,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @EnableCaching
 @RequiredArgsConstructor
 public class RedisConfig extends CachingConfigurerSupport {
-//
-//	@Value("${spring.cache.type:redis}")
-//	private String cacheType;		// 缓存类型
-//
-//    @Value("${spring.redis.host:61.172.179.73}")
-//    private String host;
-//
-//    @Value("${spring.redis.port:5012}")
-//    private String port;
-//
-//    @Value("${spring.redis.database:0}")
-//    private int database;
-//
-//    @Value("${spring.redis.password:bW9Ivzt0CAQdoJTDZ2wAnduvi}")
-//    private String password;
-//
-//    @Value("${spring.redis.timeout:3600}")
-//    private int timeout;
-
     private  final  RedisProperties redisProperties;
 
     @Bean

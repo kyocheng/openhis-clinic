@@ -68,7 +68,7 @@ EXTRA_ARGS='--spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
             --logging.level.com.geeke=info --logging.level.org.camunda=info'
 ```
 
-- `application-prod.yml` 里的数据源/Redis/RabbitMQ 指向远端，因此用 `EXTRA_ARGS` 覆盖为本地
+- `application-prod.yml` 已改为环境变量 + 本机默认值；`EXTRA_ARGS` 仍会显式覆盖数据源/Redis/RabbitMQ
 - Redis 密码通过环境变量 `SPRING_REDIS_PASSWORD`（由 `REDIS_PASSWORD` 注入）传给后端，避免出现在 `ps` 命令行里
 - 生产日志已关闭 MyBatis 的 `StdOutImpl` SQL 打印
 - 模板见 `deploy.env.example`
@@ -188,7 +188,7 @@ GRANT ALL PRIVILEGES ON md_yzs.* TO 'clinic'@'127.0.0.1';
 | 登录报账号密码错误 | 当前是生产基线还是演示库？生产只有 `super`/`system`；演示库用 `13679087628` |
 | 端口被占用 | 脚本会自动停掉 `deploy/run/*.pid` 记录的进程；其它程序占用请改 `deploy.env` |
 | 重启后 token 失效 | 会话在内存，重启后端需重新登录 |
-| 前端打了远端接口 | `config/prod.env.js` 的 `BASE_API` 被改回远端地址，重新构建即可 |
+| 页面仍请求外部地址 | 检查 `client/dist` 是否重新构建：`./deploy/build-frontend.sh`；并确认浏览器未命中旧缓存 |
 
 ---
 
@@ -201,4 +201,6 @@ GRANT ALL PRIVILEGES ON md_yzs.* TO 'clinic'@'127.0.0.1';
 - [ ] 对外提供服务时前置 HTTPS 反向代理（当前只监听 127.0.0.1，需自行加 nginx）
 - [ ] 关闭或限制 `/actuator/*` 暴露范围
 - [ ] 配置 `deploy/backups` 的定期备份与保留策略
-- [ ] 检查 `application-prod.yml` 中残留的第三方密钥（启信宝/企业微信等）是否仍需要
+- [ ] 确认 `spring.hosconfig.enabled=false`（默认已关闭院版 HIS 外联）
+- [ ] 未配置 `WX_APP_ID` / `WX_APP_SECRET` 时微信外联默认关闭；如需启用请显式注入
+- [ ] 确认 `application-prod.yml` 无第三方密钥（本次已清理）

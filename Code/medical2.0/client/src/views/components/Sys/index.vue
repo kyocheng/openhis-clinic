@@ -288,7 +288,7 @@
         let fileObj = {}
         if (fileId) {
           fileObj.name = fileName
-          fileObj.url = `${this.baseApi}/sys/sysSeting/getFile/${fileId}`
+          fileObj.url = `${this.baseApi}/sys/sysSeting/getBrandFile/${fileId}`
           this[fileList].push(fileObj)
         }
       },

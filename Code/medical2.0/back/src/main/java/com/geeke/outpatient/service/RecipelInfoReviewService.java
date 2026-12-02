@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
@@ -94,7 +95,14 @@ public class RecipelInfoReviewService extends CrudService<RecipelInfoReviewDao, 
                 parameters.remove(i);
             }
         }
-        List<String> groupByColumns = StrUtil.split(groupBy, ",");
+        // 仅允许三个固定列，避免 GROUP BY ${column} 注入
+        List<String> groupByColumns = new ArrayList<>();
+        for (String column : StrUtil.split(groupBy, ",")) {
+            String c = column == null ? "" : column.trim();
+            if ("company.name".equals(c) || "doctor.name".equals(c) || "clinicOffice.name".equals(c)) {
+                groupByColumns.add(c);
+            }
+        }
         List<StatementVO> list = dao.listPageStatement(parameters,groupByColumns);
         return new Page<StatementVO>(Long.valueOf((list.size()+"")), list);
     }

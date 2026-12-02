@@ -57,7 +57,7 @@ public class HosCollectDataController {
     //所有诊所
     @PostMapping(value = "listAll")
     public ResponseEntity<JSONObject> listAll(@RequestBody SearchParams searchParams) {
-        List<Company> companies = companyService.listAll(searchParams.getParams(), searchParams.getOrder());
+        List<Company> companies = companyService.listAll(searchParams.getParams(), searchParams.getOrderby());
         return ResponseEntity.ok(ResultUtil.successJson(companies));
     }
 

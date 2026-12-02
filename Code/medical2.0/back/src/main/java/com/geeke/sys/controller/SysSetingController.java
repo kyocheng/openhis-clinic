@@ -2,6 +2,7 @@ package com.geeke.sys.controller;
 
 import com.alibaba.fastjson.JSONObject;
 import com.geeke.common.controller.SearchParams;
+import com.geeke.common.data.Parameter;
 import com.geeke.sys.entity.SysFile;
 import com.geeke.sys.entity.SysFileContent;
 import com.geeke.sys.entity.SysSeting;
@@ -20,6 +21,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -72,6 +74,9 @@ public class SysSetingController extends BaseController {
     @GetMapping("/getPhoto/{id}")
     public ResponseEntity getPhotoById(@PathVariable("id") String id, HttpServletResponse response, HttpServletRequest request) throws Exception {
         SysFileContent sysFileContent = sysFileContentService.get(id);
+        if (sysFileContent == null || sysFileContent.getFileByte() == null) {
+            return ResponseEntity.notFound().build();
+        }
 
         String base64Str = Base64.getEncoder().encodeToString(sysFileContent.getFileByte());
         return ResponseEntity.ok(base64Str);
@@ -88,6 +93,9 @@ public class SysSetingController extends BaseController {
     public ResponseEntity getFiledId(@PathVariable("id") String id, HttpServletResponse response, HttpServletRequest request) throws Exception {
         SysFileContent sysFileContent = sysFileContentService.get(id);
         SysFile sysFile = sysFileService.get(id);
+        if (sysFileContent == null || sysFileContent.getFileByte() == null || sysFile == null) {
+            return ResponseEntity.notFound().build();
+        }
         String base64Str = Base64.getEncoder().encodeToString(sysFileContent.getFileByte());
         sysFileContent.setBase64Str(base64Str);
         sysFileContent.setName(sysFile.getName());
@@ -96,11 +104,52 @@ public class SysSetingController extends BaseController {
     }
 
     /**
-     * 系统设置回显图片
-     *
-     * @param id
-     * @param response
+     * 登录页/系统设置使用的品牌图片：仅允许 sys_seting 关联的图片，且必须是 image/*。
+     * 该接口匿名可访问，但不再暴露任意业务附件。
      */
+    @GetMapping("/getBrandFile/{id}")
+    public void getBrandFile(@PathVariable("id") String id, HttpServletResponse response) throws Exception {
+        if (id == null || id.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        if (id.indexOf(".") >= 0) {
+            id = id.substring(0, id.lastIndexOf("."));
+        }
+        SysFile sysFile = sysFileService.get(id);
+        if (sysFile == null || sysFile.getObjectId() == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        List<Parameter> settingParams = new ArrayList<>();
+        settingParams.add(new Parameter("id", "=", String.valueOf(sysFile.getObjectId())));
+        List<SysSeting> settings = sysSetingService.listAll(settingParams, null);
+        if (settings == null || settings.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        SysFileContent content = sysFileContentService.get(id);
+        if (content == null || content.getFileByte() == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String type = content.getFileType();
+        // 仅允许安全的位图格式，禁止 SVG（可携带脚本）等可执行内容
+        boolean safeImage = "image/png".equalsIgnoreCase(type)
+                || "image/jpeg".equalsIgnoreCase(type)
+                || "image/gif".equalsIgnoreCase(type)
+                || "image/webp".equalsIgnoreCase(type)
+                || "image/x-icon".equalsIgnoreCase(type)
+                || "image/vnd.microsoft.icon".equalsIgnoreCase(type);
+        if (!safeImage) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        response.setHeader("Content-Type", type);
+        response.setHeader("Cache-Control", "public, max-age=3600");
+        response.getOutputStream().write(content.getFileByte());
+    }
+
     @GetMapping("/getFile/{id}")
     public void getById(@PathVariable("id") String id, HttpServletResponse response, HttpServletRequest request) throws Exception {
         if (id.indexOf(".") >= 0) {
@@ -123,6 +172,8 @@ public class SysSetingController extends BaseController {
         }
         SysFileContent sysFileContent = sysFileContentService.get(id);
         if (sysFileContent != null) {
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Content-Disposition", "attachment");
             response.setHeader("Content-Type", sysFileContent.getFileType());
             Date updateDate = sysFileContent.getUpdateDate();
             String format = simpleDateFormat.format(updateDate);
@@ -163,6 +214,12 @@ public class SysSetingController extends BaseController {
             }
         }
         SysFileContent sysFileContent = sysFileContentService.get(fileId);
+        if (sysFileContent == null || sysFileContent.getFileByte() == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Content-Disposition", "attachment");
         response.setHeader("Content-Type", sysFileContent.getFileType());
         Date updateDate = sysFileContent.getUpdateDate();
         String format = simpleDateFormat.format(updateDate);
