@@ -9,7 +9,6 @@ RUN_DIR="$DEPLOY_DIR/run"
 
 DB_USER="${DB_USER:-clinic}"
 DB_PASSWORD="${DB_PASSWORD:-clinic123456}"
-REDIS_PASSWORD="${REDIS_PASSWORD:-}"
 if [[ -f "$DEPLOY_DIR/deploy.env" ]]; then
   # shellcheck disable=SC1091
   source "$DEPLOY_DIR/deploy.env"
@@ -28,13 +27,6 @@ show() { # pid_file label port
 echo "OpenHIS 本地部署状态"
 show "$RUN_DIR/backend.pid"  "后端" 7016
 show "$RUN_DIR/frontend.pid" "前端" 7020
-
-echo -n "  Redis    "
-if REDISCLI_AUTH="${REDIS_PASSWORD:-}" redis-cli ping >/dev/null 2>&1; then
-  echo "✅ 运行中  端口 6379"
-else
-  echo "❌ 未运行  端口 6379"
-fi
 
 echo -n "  MySQL    "
 if mysqladmin --protocol=TCP -h127.0.0.1 -u"$DB_USER" -p"$DB_PASSWORD" ping >/dev/null 2>&1; then

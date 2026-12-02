@@ -212,7 +212,7 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
 //                recipelInfo.setIsFollowUp(0);
 
                 //设置编码
-                String recipelNo = serialNoUtils.generateSerialNo("");
+                String recipelNo = serialNoUtils.generateSerialNo();
                 recipelInfo.setCode(recipelNo);
                 RecipelInfo recipelInfoSave = recipelInfoService.save(recipelInfo);
                 List<RecipelDetail> recipelDetailEvtList = recipelInfoEvt.getRecipelDetailEvtList();
@@ -748,7 +748,7 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
 
             if (!org.springframework.util.StringUtils.hasText(recipelInfo.getId()))
             {
-                String recipelNo = serialNoUtils.generateSerialNo(org.apache.commons.lang3.StringUtils.EMPTY);
+                String recipelNo = serialNoUtils.generateSerialNo();
                 recipelInfo.setCode(recipelNo);
             }
 
@@ -852,7 +852,7 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
 
             if (!org.springframework.util.StringUtils.hasText(recipelInfo.getId()))
             {
-                String recipelNo = serialNoUtils.generateSerialNo(org.apache.commons.lang3.StringUtils.EMPTY);
+                String recipelNo = serialNoUtils.generateSerialNo();
                 recipelInfo.setCode(recipelNo);
             }
 

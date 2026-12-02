@@ -1,6 +1,6 @@
 ## 启动本地开发环境
 
-### 启动本地Mysql和Redis
+### 启动本地 MySQL（已不再需要 Redis）
 
 1. [安装docker环境](https://docs.docker.com/desktop/install/linux-install/)
 
@@ -23,6 +23,6 @@ docker compose up -d
 
 3. 配置启动项目
 * 配置JDK8以及maven,导入依赖
-* 修改application.dev.yml中的Mysql连接配置和redis配置
+* 修改 application-dev.yml 中的 MySQL 连接配置（处方号走 MySQL `sys_squence`，无需 Redis）
 * 启动项目
 

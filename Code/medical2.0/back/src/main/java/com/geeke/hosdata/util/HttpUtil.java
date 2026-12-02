@@ -6,8 +6,6 @@ import com.geeke.common.data.Parameter;
 import com.geeke.hosdata.config.HosConfigProperties;
 import com.geeke.hosdata.constant.ApiUrl;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -30,9 +28,8 @@ public class HttpUtil {
 
     private  final RestTemplate restTemplate;
 
-    private final StringRedisTemplate stringRedisTemplate;
-
-
+    /** 院版 HIS token 的进程内缓存；换取一次后复用，重启后重新换取。 */
+    private volatile String hosToken;
 
     private void requireEnabled() {
         if (!hosConfigProperties.isEnabled()) {
@@ -57,15 +54,8 @@ public class HttpUtil {
         data.put("OrganizeId", hosConfigProperties.getOrganizeId());
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        // 添加 token 到请求头
-        String token;
-        if( stringRedisTemplate.opsForValue().get("Histoken")!=null){
-            token = stringRedisTemplate.opsForValue().get("Histoken");
-        }else {
-            token = getHosToken();
-        }
-
-        headers.set("Authorization", "Bearer " + token);
+        // 添加 token 到请求头（进程内缓存，换取一次后复用）
+        headers.set("Authorization", "Bearer " + token());
         // 创建 HttpEntity，并设置请求体和请求头
         HttpEntity<Map<String,Object>> request = new HttpEntity<>(data, headers);
         String response = restTemplate.postForObject(hosConfigProperties.getHosDataServerUrl()+apiUrl, request,String.class);
@@ -93,13 +83,7 @@ public class HttpUtil {
          // 构造HttpEntity对象
          // 设置请求头
          HttpHeaders headers = new HttpHeaders();
-         String token;
-         if( stringRedisTemplate.opsForValue().get("Histoken")!=null){
-             token = stringRedisTemplate.opsForValue().get("Histoken");
-         }else {
-             token = getHosToken();
-         }
-         headers.set("Authorization", "Bearer " + token);
+         headers.set("Authorization", "Bearer " + token());
          headers.setContentType(MediaType.APPLICATION_JSON);
          HttpEntity<String> requestEntity = new HttpEntity<>(requestData.toString(), headers);
          ResponseEntity<String> responseEntity = restTemplate.postForEntity(hosConfigProperties.getHosDataServerUrl()+apiUrl, requestEntity, String.class);
@@ -108,6 +92,22 @@ public class HttpUtil {
 
 
 
+
+    /**
+     * 取院版 token：优先进程内缓存，未换取过则调用院版接口换取。
+     */
+    private String token() {
+        String cached = hosToken;
+        if (cached == null) {
+            synchronized (this) {
+                cached = hosToken;
+                if (cached == null) {
+                    cached = getHosToken();
+                }
+            }
+        }
+        return cached;
+    }
 
     public  String getHosToken(){
         requireEnabled();
@@ -121,8 +121,9 @@ public class HttpUtil {
         String response = restTemplate.postForObject(hosConfigProperties.getHosTokenUrl()+ApiUrl.HOS_GET_TOKEN, request,String.class);
         JSONObject jsonObject = JSONObject.parseObject(response);
         JSONObject busData = jsonObject.getJSONObject("BusData").getJSONObject("data");
-        stringRedisTemplate.opsForValue().set("Histoken",busData.getString("Token"));
-        return busData.getString("Token");
+        String token = busData.getString("Token");
+        this.hosToken = token;
+        return token;
     }
 
 

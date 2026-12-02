@@ -23,16 +23,6 @@ spring:
     time-zone: GMT+8
   main:
     allow-bean-definition-overriding: true    #当遇到同样名字的时候，是否允许覆盖注册
-  cache:
-    type: redis  # 可选 redis、none、ehcache
-  redis:
-     timeout: 20000     # 链接超时时间（毫秒）
-     lettuce:
-       pool:
-         max-idle: 8        # 最大空闲连接
-         min-idle: 0        # 最小空闲链接
-         max-active: 8      # 最大连接数（负数表示没有限制）
-         max-wait: -1       # 最大阻塞等待时间（负数表示没有限制）
   hosconfig:
     enabled: false # 院版 HIS 同步默认关闭；关闭后不会发起任何外部请求
     hos-token-url: http://127.0.0.1:41150 # 仅保留本机占位，启用时需显式改到内网地址

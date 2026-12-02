@@ -38,10 +38,6 @@ import org.junit.Before;
 import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.junit4.SpringRunner;
@@ -50,9 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Date;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 业务流程集成测试基类。
@@ -122,23 +115,17 @@ public abstract class FlowTestSupport {
     @Autowired
     protected MedicinalStorageControlService medicinalStorageControlService;
 
-    /** 测试不依赖外部 Redis：用内存 Map 模拟流水号等缓存操作。 */
-    @MockBean
-    protected StringRedisTemplate stringRedisTemplate;
-
-    private final Map<String, String> redisStore = new ConcurrentHashMap<>();
-
+    /**
+     * 流水号改为走 DB 的 sys_squence 后，测试库若还没执行迁移，这里幂等补一条编号规则，
+     * 避免开发者忘了重新执行 deploy/test-db.sh 时出现与流水号无关的大量失败。
+     */
     @Before
     public void bindDefaultSession() {
-        ValueOperations<String, String> ops = Mockito.mock(ValueOperations.class);
-        Mockito.when(stringRedisTemplate.opsForValue()).thenReturn(ops);
-        Mockito.when(ops.get(Mockito.anyString()))
-                .thenAnswer(invocation -> redisStore.get(invocation.<String>getArgument(0)));
-        Mockito.doAnswer(invocation -> {
-            redisStore.put(invocation.getArgument(0), invocation.getArgument(1));
-            return null;
-        }).when(ops).set(Mockito.anyString(), Mockito.anyString(), Mockito.anyLong(), Mockito.any(TimeUnit.class));
-
+        jdbcTemplate.update("INSERT IGNORE INTO sys_code_rule"
+                + " (id, code, name, rule_def, remarks, create_by, create_date, update_by, update_date, del_flag)"
+                + " VALUES (2026120200001, 'recipel_code', '处方编号',"
+                + " '${biz.createDate?string(''yyyyMMdd'')}${seq?left_pad(6, \"0\")}',"
+                + " '测试用', 'system', NOW(), 'system', NOW(), '0')");
         bindSession(DOCTOR_ID, COMPANY_ID);
     }
 

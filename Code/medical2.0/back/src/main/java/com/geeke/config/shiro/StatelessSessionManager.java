@@ -2,7 +2,7 @@ package com.geeke.config.shiro;
 
 /**
  * @Author lys
- * @Description redis服务配置
+ * @Description 无状态会话管理（JWT sessionId + 内存 SessionDAO）
  * @Date 15:18 2019/12/20
  **/
 

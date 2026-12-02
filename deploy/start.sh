@@ -5,7 +5,6 @@
 # 组件：
 #   MySQL 8（本机 3306，库 md_yzs，账号 clinic/clinic123456）
 #   后端 gserver（JDK8，127.0.0.1:7016，profile 由 deploy.env 决定，生产为 prod）
-#   Redis（127.0.0.1:6379，requirepass；Spring Cache + 院版 HIS token 缓存）
 #   前端 dist（Node16 静态服务器，127.0.0.1:7020，/api 反向代理到 7016）
 #
 # 用法：
@@ -43,8 +42,6 @@ BACKEND_PORT="${BACKEND_PORT:-$BACKEND_PORT_DEFAULT}"
 FRONTEND_PORT="${FRONTEND_PORT:-$FRONTEND_PORT_DEFAULT}"
 PROFILE="${PROFILE:-$PROFILE_DEFAULT}"
 JAVA_OPTS="${JAVA_OPTS:-$HEAP_DEFAULT}"
-CACHE_TYPE="${CACHE_TYPE:-none}"
-REDIS_PASSWORD="${REDIS_PASSWORD:-}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
 
 JAVA_HOME_LOCAL="$ROOT_DIR/.runtime/jdk8/Contents/Home"
@@ -109,31 +106,6 @@ wait_http() { # url timeout_sec label
   green "$label 就绪: $url"
 }
 
-ensure_redis() {
-  if REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping >/dev/null 2>&1; then
-    info "Redis 已就绪 (127.0.0.1:6379)"
-    return 0
-  fi
-  yellow "Redis 未运行，尝试启动 ..."
-  if command -v brew >/dev/null 2>&1; then
-    brew services restart redis >/dev/null 2>&1 || true
-  fi
-  for _ in $(seq 1 40); do
-    if REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping >/dev/null 2>&1; then green "Redis 已启动"; return 0; fi
-    sleep 0.5
-  done
-  # brew 服务不可用时直接后台启动
-  if command -v redis-server >/dev/null 2>&1; then
-    redis-server /opt/homebrew/etc/redis.conf --daemonize yes >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null 2>&1 || true
-    for _ in $(seq 1 40); do
-      if REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping >/dev/null 2>&1; then green "Redis 已启动（direct）"; return 0; fi
-      sleep 0.5
-    done
-  fi
-  red "Redis 启动失败：依赖 Redis 的功能（院版 HIS token 缓存）将不可用"
-  return 1
-}
-
 check_mysql() {
   if mysqladmin --protocol=TCP -h127.0.0.1 -u"$DB_USER" -p"$DB_PASSWORD" ping >/dev/null 2>&1; then
     info "MySQL 已就绪 (127.0.0.1:3306)"
@@ -194,7 +166,6 @@ start_backend() {
   (
     export JAVA_HOME="$JAVA_HOME_LOCAL"
     export PATH="$JAVA_HOME_LOCAL/bin:$PATH"
-    export SPRING_REDIS_PASSWORD="$REDIS_PASSWORD"
     exec "$JAVA_HOME_LOCAL/bin/java" $JAVA_OPTS \
       -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai \
       -jar "$JAR" \
@@ -204,7 +175,6 @@ start_backend() {
       --spring.datasource.url="$DB_URL" \
       --spring.datasource.username="$DB_USER" \
       --spring.datasource.password="$DB_PASSWORD" \
-      --spring.cache.type="$CACHE_TYPE" \
       --jwtUtils.secret="$JWT_SECRET" \
       $EXTRA_ARGS
   ) >>"$LOG_DIR/backend.log" 2>&1 &
@@ -274,7 +244,6 @@ main() {
   case "$only" in
     all)
       check_mysql
-      ensure_redis || true
       kill_pid_file "$BACKEND_PID_FILE" "后端"
       kill_pid_file "$FRONTEND_PID_FILE" "前端"
       start_backend
@@ -285,7 +254,6 @@ main() {
       ;;
     backend)
       check_mysql
-      ensure_redis || true
       start_backend
       ;;
     frontend)

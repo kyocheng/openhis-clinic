@@ -629,7 +629,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
             //recipelInfo.setMedicalRecord(medicalRecord);
             recipelInfo.setRegistration(medicalRecord.getRegistration());
             recipelInfo.setIsFollowUp(0);
-            String recipelNo = serialNoUtils.generateSerialNo(org.apache.commons.lang3.StringUtils.EMPTY);
+            String recipelNo = serialNoUtils.generateSerialNo();
             recipelInfo.setCode(recipelNo);
             save = recipelInfoService.save(recipelInfo);
             //添加处方详情

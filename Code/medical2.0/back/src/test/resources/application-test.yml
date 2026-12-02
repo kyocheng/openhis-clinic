@@ -4,13 +4,6 @@ spring:
     username: clinic
     password: clinic123456
     driver-class-name: com.mysql.cj.jdbc.Driver
-  cache:
-    type: none
-  redis:
-    cacheType: none
-    host: 127.0.0.1
-    port: 6379
-    password:
 
 mybatis:
   configuration:

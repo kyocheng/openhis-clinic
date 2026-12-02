@@ -16,8 +16,9 @@
 | 后端 | `java -jar gserver…jar` :7016 | **profile=prod**，本地数据源覆盖，JDK8（`.runtime/jdk8`） |
 | 前端 | `node deploy/frontend-server.js` :7020 | 生产构建产物 `client/dist`，Node16（`.runtime/node16`） |
 | 数据库 | `mysqld` :3306 | 库 `md_yzs`，账号 `clinic / clinic123456` |
-| Redis | `redis-server` :6379 | **已启用**（requirepass 认证），Spring Cache + 院版 HIS token 缓存 |
 | RabbitMQ | 不连接 | 指向 127.0.0.1，当前业务未使用 |
+
+> **不再使用 Redis（2026-12 起）**：处方流水号改由 MySQL `sys_squence` 计数，院版 HIS token 改为进程内缓存，Shiro 会话仍在内存。部署不再需要 Redis 进程。
 
 ## 账号（生产基线）
 
@@ -58,18 +59,14 @@ cd /Users/kyo/code/openhis-clinic
 ```bash
 PROFILE=prod
 JWT_SECRET='<随机生成，32 字节 base64>'
-REDIS_PASSWORD='<本机 Redis requirepass>'
-CACHE_TYPE=redis
 JAVA_OPTS='-Xms512m -Xmx2048m'
 EXTRA_ARGS='--spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
-            --spring.redis.cacheType=redis --spring.redis.host=127.0.0.1 --spring.redis.port=6379
             --spring.rabbitmq.host=127.0.0.1 --spring.rabbitmq.port=5672
             --mybatis.configuration.log-impl=org.apache.ibatis.logging.slf4j.Slf4jImpl
             --logging.level.com.geeke=info --logging.level.org.camunda=info'
 ```
 
-- `application-prod.yml` 已改为环境变量 + 本机默认值；`EXTRA_ARGS` 仍会显式覆盖数据源/Redis/RabbitMQ
-- Redis 密码通过环境变量 `SPRING_REDIS_PASSWORD`（由 `REDIS_PASSWORD` 注入）传给后端，避免出现在 `ps` 命令行里
+- `application-prod.yml` 已改为环境变量 + 本机默认值；`EXTRA_ARGS` 仍会显式覆盖数据源/RabbitMQ
 - 生产日志已关闭 MyBatis 的 `StdOutImpl` SQL 打印
 - 模板见 `deploy.env.example`
 
@@ -104,25 +101,39 @@ EXTRA_ARGS='--spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 | `back/pom.xml` | 默认 `mysql-connector-java:5.1.41` 不支持 MySQL 8.4 `caching_sha2_password` | 改用 `8.0.31` |
 | `back/.../application-local.yml` | 无本机 profile | 新增 `local` profile（本地库、无 Redis） |
 | `back/.../shiro/UserRealm.java` | 只校验 6 次迭代，`init.sql` 账号是 10000 次 | 兼容 6 次与 10000 次 |
-| `back/.../shiro/ShiroConfiguration.java` | stateless 会话被 `isRedisCache()` 包住，无 Redis 时登录成功但接口全 401 | 内存 `MemorySessionDAO` + 无条件启用 |
-| `back/.../sys/controller/AuthController.java` | `System.err.println(redisProperties)` 每次登录打印 Redis 密码 | 注释掉 |
+| `back/.../shiro/ShiroConfiguration.java` | stateless 会话被 `isRedisCache()` 包住，无 Redis 时登录成功但接口全 401 | 内存 `MemorySessionDAO` + 无条件启用（Redis 已整体移除） |
+| `back/.../sys/controller/AuthController.java` | `System.err.println(redisProperties)` 每次登录打印 Redis 密码 | 已删除相关字段与打印 |
 
 ---
 
-## Redis
+## 处方编号与缓存（无 Redis）
+
+- **处方号**：`yyyyMMdd` + 6 位日序号，计数在 MySQL `sys_squence` 表；编号规则是 `sys_code_rule.recipel_code`（由迁移 `mysql/migrations/V20261202_01__recipel_code_rule.sql` 写入）。
+- **院版 HIS token**：后端进程内缓存，重启后自动重新换取；不再写入 Redis `Histoken`。
+- **会话**：Shiro `MemorySessionDAO` + JWT，仍保存在 JVM 内存（重启后端需重新登录）。
+- `deploy/start.sh` 不再检查/拉起 Redis，`deploy.env` 也不再有 `REDIS_PASSWORD`。
+
+升级已有数据库（或重置后）执行迁移：
 
 ```bash
-redis-cli -a "$REDIS_PASSWORD" ping      # 需要认证
-brew services info redis                 # Running: true
+mysql -h 127.0.0.1 -uclinic -p md_yzs < Code/medical2.0/back/mysql/migrations/V20261202_01__recipel_code_rule.sql
 ```
 
-- 由 `brew services` 托管（launchd，开机自启），配置 `/opt/homebrew/etc/redis.conf`
-- 已设置 `requirepass`，原配置备份为 `/opt/homebrew/etc/redis.conf.bak-*`
-- `deploy/start.sh` 启动时会检查 `REDIS_PASSWORD` 能否 `PING`，未运行则自动拉起
-- 用途：Spring Cache（`CACHE_TYPE=redis`）+ `HttpUtil` 缓存院版 HIS token（`Histoken`）
-
-> 本机 Redis 8.12 加载模块约需 2～3 秒；`brew services start` 后立刻 `ping` 可能失败，等待几秒即可。
-> 若 `brew services` 启动失败（端口被手动实例占用等），可 `launchctl kickstart -k gui/$(id -u)/sh.brew.redis`。
+> 若切换当天已经用旧版本（Redis 计数）开过处方，先停后端并执行一次种子 SQL，避免当天重号：
+>
+> ```sql
+> SET @prefix := CONCAT(DATE_FORMAT(CURDATE(), '%Y%m%d'), '000000');
+> SET @next := (SELECT COALESCE(MAX(CAST(RIGHT(code, 6) AS UNSIGNED)), 0) + 1
+>               FROM recipel_info
+>               WHERE code REGEXP CONCAT('^', DATE_FORMAT(CURDATE(), '%Y%m%d'), '[0-9]{6}$'));
+> SET @id := (SELECT COALESCE(MAX(id), 0) + 1 FROM sys_squence);
+> INSERT INTO sys_squence
+>   (id, company_id, code, prefix, val, create_by, create_date, update_by, update_date, del_flag)
+> VALUES (@id, 0, 'recipel_code', @prefix, @next, 'system', NOW(), 'system', NOW(), '0')
+> ON DUPLICATE KEY UPDATE val = GREATEST(val, @next), update_date = NOW();
+> ```
+>
+> 若在当天首次开方前完成升级，可跳过种子步骤。
 
 ---
 
@@ -133,12 +144,12 @@ brew services info redis                 # Running: true
 
 ```bash
 ./deploy/test-db.sh                        # 初始化独立测试库 md_yzs_test
-cd Code/medical2.0/back && mvn -B -ntp test # 27 个流程/功能用例
+cd Code/medical2.0/back && mvn -B -ntp test # 32 个流程/功能用例
 ```
 
 - 测试库 `md_yzs_test` 由 `deploy.sql` 初始化，与生产库 `md_yzs` 隔离
 - 用例：登录鉴权（含双哈希）、登记、入库、开方、收费、发药/退药、退费、盘点，以及患者、字典/参数、药品、会员卡、处方模板、排班、流水号等功能域
-- 每个用例 `@Transactional` 回滚；Redis 用内存 Mock，不依赖外部服务
+- 每个用例 `@Transactional` 回滚；流水号走 `sys_squence`，不依赖外部缓存/Redis
 
 ---
 
@@ -197,7 +208,7 @@ GRANT ALL PRIVILEGES ON md_yzs.* TO 'clinic'@'127.0.0.1';
 - [ ] 修改 `super` / `system` 默认口令（系统管理 → 用户管理，或直接改 `sys_user.login_password`）
 - [ ] 更换 `deploy/deploy.env` 里的 `JWT_SECRET`（已随机生成，勿外泄）
 - [ ] 修改 MySQL `clinic` 账号密码，并同步 `deploy.env`
-- [ ] 修改 Redis `requirepass`（`/opt/homebrew/etc/redis.conf`），同步 `deploy.env` 的 `REDIS_PASSWORD`
+- [ ] 已执行 `V20261202_01__recipel_code_rule.sql`（或用 `deploy/test-db.sh --keep` 应用迁移）
 - [ ] 对外提供服务时前置 HTTPS 反向代理（当前只监听 127.0.0.1，需自行加 nginx）
 - [ ] 关闭或限制 `/actuator/*` 暴露范围
 - [ ] 配置 `deploy/backups` 的定期备份与保留策略

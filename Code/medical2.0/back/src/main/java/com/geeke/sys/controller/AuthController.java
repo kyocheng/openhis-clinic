@@ -7,7 +7,6 @@ import com.geeke.admin.entity.Router;
 import com.geeke.admin.entity.User;
 import com.geeke.admin.service.UserService;
 import com.geeke.common.data.Parameter;
-import com.geeke.config.cache.RedisProperties;
 import com.geeke.config.shiro.StatelessSessionManager;
 import com.geeke.org.entity.Company;
 import com.geeke.org.service.CompanyService;
@@ -71,9 +70,6 @@ public class AuthController {
     @Autowired
     private SysSetingService sysSetingService;
 
-    @Autowired
-    private RedisProperties redisProperties;
-
     /**
      * 登陆前检查所处诊所
      *
@@ -128,8 +124,6 @@ public class AuthController {
     public ResponseEntity<?> getToken(HttpServletRequest request, String loginName, String password, String companyId) {
         Map<String, Object> response = null;
         List<String> idList = new ArrayList<>();
-        // 生产环境不要打印 RedisProperties（含密码）到标准错误
-        // System.err.println(redisProperties);
         try {
             //登陆
             HttpStatus httpStatus = loginService.authLogin(loginName, password, companyId);

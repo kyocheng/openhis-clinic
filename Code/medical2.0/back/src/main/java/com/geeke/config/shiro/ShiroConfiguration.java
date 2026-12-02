@@ -1,9 +1,7 @@
 package com.geeke.config.shiro;
 
-import com.geeke.config.cache.RedisConfig;
 import com.geeke.utils.JwtUtils;
 import org.apache.shiro.authc.credential.HashedCredentialsMatcher;
-import org.apache.shiro.cache.CacheManager;
 import org.apache.shiro.mgt.SecurityManager;
 import org.apache.shiro.realm.Realm;
 import org.apache.shiro.session.mgt.SessionManager;
@@ -13,10 +11,6 @@ import org.apache.shiro.spring.LifecycleBeanPostProcessor;
 import org.apache.shiro.spring.web.ShiroFilterFactoryBean;
 import org.apache.shiro.web.mgt.DefaultWebSecurityManager;
 import org.apache.shiro.web.util.WebUtils;
-import org.crazycake.shiro.IRedisManager;
-import org.crazycake.shiro.RedisCacheManager;
-import org.crazycake.shiro.RedisManager;
-import org.crazycake.shiro.RedisSessionDAO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
@@ -88,43 +82,16 @@ public class ShiroConfiguration {
         return shiroFilterFactoryBean;
     }
 
-	// ************************** redis管理用户会话 开始*******************
-    /**
-     * Redis Manager
-     * @param redisConfig  redis 服务配置
-     * @return
-     */
-    @Bean
-    public IRedisManager redisManager(RedisConfig redisConfig) { 
-    	RedisManager redisManager = new RedisManager();  	
-    	redisManager.setHost(redisConfig.getRedisProperties().getHost() + ":" + redisConfig.getRedisProperties().getPort());
-    	redisManager.setDatabase(redisConfig.getRedisProperties().getDatabase());
-    	redisManager.setPassword(redisConfig.getRedisProperties().getPassword());
-    	redisManager.setTimeout(redisConfig.getRedisProperties().getTimeout());
-    	return redisManager;
-    }
-    
+	// ************************** 用户会话 开始*******************
     /**
      * 会话 DAO：使用内存会话（配合 JWT 中的 sessionId），不依赖 Redis
-     * 官方发行 jar 亦为该行为；本地部署无 Redis 时也能正常鉴权
+     * 官方发行 jar 亦为该行为；无 Redis 时也能正常鉴权
      */
     @Bean
     public SessionDAO sessionDAO() {
         return new MemorySessionDAO();
     }
-    
-    /**
-     * Redis Cache Manager
-     * @param redisManager  Redis Manager
-     * @return
-     */
-	@Bean
-    public RedisCacheManager redisCacheManager(IRedisManager redisManager) {
-    	RedisCacheManager redisCacheManager = new RedisCacheManager();
-    	redisCacheManager.setRedisManager(redisManager);
-    	return redisCacheManager;
-    }
-	
+
     @Bean
     public StatelessSessionManager sessionManager(SessionDAO sessionDAO) {
     	StatelessSessionManager sessionManager = new StatelessSessionManager();
@@ -140,7 +107,7 @@ public class ShiroConfiguration {
         return sessionManager;
     }
     
-    // ************************** redis管理用户会话 结束*******************
+    // ************************** 用户会话 结束*******************
     
 	
 	/**
@@ -156,7 +123,6 @@ public class ShiroConfiguration {
      * 不指定名字的话，自动创建一个方法名第一个字母小写的bean
      * @param realm
      * @param sessionManager
-     * @param cacheManager
      * @return
      */
     @Bean

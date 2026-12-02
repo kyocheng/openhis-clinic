@@ -8,13 +8,6 @@ spring:
     username: ${TEST_DB_USER:clinic}
     password: ${TEST_DB_PASSWORD:clinic123456}
     driver-class-name: com.mysql.cj.jdbc.Driver
-  cache:
-    type: none
-  redis:
-    host: ${TEST_REDIS_HOST:127.0.0.1}
-    password: ${TEST_REDIS_PASSWORD:}
-    port: 6379
-    database: 0
   rabbitmq:
     host: ${TEST_RABBITMQ_HOST:127.0.0.1}
     port: 5672

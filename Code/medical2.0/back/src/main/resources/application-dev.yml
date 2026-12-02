@@ -8,13 +8,6 @@ spring:
     username: ${DEV_DB_USER:root}
     password: ${DEV_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
-  cache:
-    type: ${CACHE_TYPE:none}
-  redis:
-    host: ${REDIS_HOST:127.0.0.1}
-    port: ${REDIS_PORT:6379}
-    password: ${REDIS_PASSWORD:}
-    cacheType: ${CACHE_TYPE:none}
 
 jwtUtils:
   id: jwt
