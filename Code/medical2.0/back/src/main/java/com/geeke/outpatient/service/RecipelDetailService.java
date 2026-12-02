@@ -96,7 +96,9 @@ public class RecipelDetailService extends CrudService<RecipelDetailDao, RecipelD
                 if(recipelDetails!=null){
                     for (RecipelDetail recipelDetail1:
                             recipelDetails) {
-                        if(recipelDetail1.getTotal().equals(recipelDetail1.getExecutions())){
+                        if(recipelDetail1.getTotal() != null && recipelDetail1.getExecutions() != null
+                                && BigDecimal.valueOf(recipelDetail1.getTotal())
+                                        .compareTo(recipelDetail1.getExecutions()) == 0){
                             count++;
                         }
                     }
@@ -117,6 +119,8 @@ public class RecipelDetailService extends CrudService<RecipelDetailDao, RecipelD
 
         }else {
             RecipelDetail recipelDetail = this.dao.get(id);
+            // 输液执行首先要更新当前明细本身；后续的组完成判断只针对诊疗项目，不能依赖它来更新药品明细。
+            recipelDetailDao.updateById(executions, id, infuseType);
             List<RecipelDetail> recipelDetails = recipelDetailDao.findByInfoId(recipelDetail.getRecipelInfo().getId(),recipelDetail.getStuffType());
             for (RecipelDetail recipelDetail1:
             recipelDetails) {
@@ -133,7 +137,9 @@ public class RecipelDetailService extends CrudService<RecipelDetailDao, RecipelD
             if(recipelDetails2!=null){
                 for (RecipelDetail recipelDetail1:
                         recipelDetails2) {
-                    if(recipelDetail1.getDays().getName()==recipelDetail1.getExecutions().toString()){
+                    if(recipelDetail1.getDays() != null && recipelDetail1.getExecutions() != null
+                            && recipelDetail1.getDays().getName() != null
+                            && recipelDetail1.getDays().getName().equals(recipelDetail1.getExecutions().toString())){
                         count++;
                     }
                 }

@@ -193,6 +193,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                     for (RecipelInfoEvt recipelInfoEvt : recipelInfoEvts) {
                         RecipelInfo recipelInfo = recipelInfoEvt.getRecipelInfo();
                         recipelInfo.setIsDispension("0");
+                        recipelInfo.setDispensionStatus(0);
                         recipelInfo.setIsPay("1");
                         recipelInfo.setPayDate(new Date());
                         recipelInfo.setChargeStatus(1);
@@ -216,8 +217,9 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                         recipelInfo.setIsPay(value.substring(value.length() - 1));
                         recipelInfo.setPayDate(new Date());
                         recipelInfo.setIsDispension("0");
+                        recipelInfo.setDispensionStatus(0);
                         recipelInfo.setChargeStatus(1);
-                        recipelInfo.setAmountReceivedTotal(tollEvt.getTollInfo().getAmountReceived());
+                        recipelInfo.setAmountReceivedTotal(this.getAmountReceived(recipelInfo, tollInfo));
                         recipelInfoService.save(recipelInfo);
                         TollInfo newTollInfo = new TollInfo();
                         BeanUtils.copyProperties(tollInfo,newTollInfo);
@@ -629,6 +631,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
             //recipelInfo.setMedicalRecord(medicalRecord);
             recipelInfo.setRegistration(medicalRecord.getRegistration());
             recipelInfo.setIsFollowUp(0);
+            recipelInfo.setSeq(1);
             String recipelNo = serialNoUtils.generateSerialNo();
             recipelInfo.setCode(recipelNo);
             save = recipelInfoService.save(recipelInfo);
@@ -659,6 +662,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                 }
                 recipelDetail.setDrugStuffId(drugStuffEvt);
                 recipelDetail.setId("");
+                recipelDetail.setMinTotal(recipelDetail.getTotal());
                 recipelDetailService.save(recipelDetail);
             }
         }

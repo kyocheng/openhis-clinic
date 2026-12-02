@@ -2,8 +2,10 @@ package com.geeke.flow;
 
 import com.geeke.member.entity.MemberItem;
 import com.geeke.member.entity.MemberManagement;
+import com.geeke.member.entity.MemberManagementDetail;
 import com.geeke.member.entity.MemberSet;
 import com.geeke.member.service.MemberManagementService;
+import com.geeke.member.service.MemberManagementDetailService;
 import com.geeke.member.service.MemberSetService;
 import com.geeke.outpatient.entity.Patient;
 import com.geeke.treatment.entity.CostItem;
@@ -31,6 +33,9 @@ public class MemberCardFlowTest extends FlowTestSupport {
 
     @Autowired
     private MemberManagementService memberManagementService;
+
+    @Autowired
+    private MemberManagementDetailService memberManagementDetailService;
 
     @Test
     public void memberSetSavesItems() {
@@ -67,6 +72,32 @@ public class MemberCardFlowTest extends FlowTestSupport {
 
         MemberSet reloaded = memberSetService.get(set.getId());
         assertTrue("绑卡后剩余数量应减少", reloaded.getNumber() < 10);
+    }
+
+    @Test
+    public void memberCardUsageIncrementsUseNumber() {
+        CostItem costItem = createCostItem();
+        MemberSet set = createMemberSet(costItem);
+        Patient patient = newPatient("会员卡消费患者");
+
+        MemberManagement management = new MemberManagement();
+        management.setCompany(companyService.get(COMPANY_ID));
+        management.setPatient(patient);
+        management.setMemberSet(set);
+        management.setType(dict("memberType_0"));
+        management.setStatus("0");
+        management.setPhone("13900000001");
+        management = memberManagementService.save(management);
+
+        MemberManagementDetail detail = memberManagementDetailService.getByManagementId(management.getId()).get(0);
+        detail.setUseNumber(1);
+        management.setMemberManagementDetails(Collections.singletonList(detail));
+        memberManagementDetailService.updateUseNumber(management);
+
+        Integer useNumber = jdbcTemplate.queryForObject(
+                "select use_number from member_management_detail where id = ?",
+                Integer.class, detail.getId());
+        assertEquals(Integer.valueOf(1), useNumber);
     }
 
     private CostItem createCostItem() {

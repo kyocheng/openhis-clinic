@@ -57,7 +57,7 @@
 
     <select id="listcount" resultType="com.geeke.outpatient.entity.scheduling">
         select * from scheduling_data sd where company_id =#{companyid} and userid =#{userid}
-        and schedulingtime=#{schedulingtime}  and del_flag='0'
+        and date(schedulingtime)=date(#{schedulingtime})  and del_flag='0'
     </select>
     <select id="listschedulingmx" resultType="com.geeke.outpatient.entity.schedulingmxDTO">
         select a.id,a.patient_id, p.name,sdib.name gendername,p.age,a.subscribe_date ,su.name ysname,sue.office ksname,sdia.name sourcename,
@@ -121,7 +121,7 @@
 
     <update id="delete">
         update scheduling_data set del_flag='1',update_by =#{updateBy},update_date =#{updateDate}
-        where userid=#{userid} and schedulingtime =#{schedulingtime}
+        where userid=#{userid} and date(schedulingtime) =date(#{schedulingtime})
         and company_id =#{companyid}
         and del_flag ='0' and is_locked ='0'
     </update>

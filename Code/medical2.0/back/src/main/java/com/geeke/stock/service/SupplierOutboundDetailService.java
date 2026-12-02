@@ -88,7 +88,6 @@ public class SupplierOutboundDetailService extends CrudService<SupplierOutboundD
             if (!StringUtils.isNullOrEmpty(d.getId())) continue;
 
             //锁定库存
-            MedicinalStorageControl medicinalStorageControl = d.getMedicinalStorage();
             MedicinalStorageControl queryStorageControl = medicinalStorageControlService.get(d.getMedicinalStorage().getId());
             if (queryStorageControl == null) {
                 throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "动态库存记录不存在"));
@@ -97,7 +96,7 @@ public class SupplierOutboundDetailService extends CrudService<SupplierOutboundD
             if (queryStorageControl.getSurplusStock().compareTo(d.getNumber()) < 0) {
                 throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "可用库存不够"));
             }
-            medicinalStorageControl.setOccupyStock(queryStorageControl.getOccupyStock().add(d.getNumber()));
+            queryStorageControl.setOccupyStock(queryStorageControl.getOccupyStock().add(d.getNumber()));
             medicinalStorageControlService.save(queryStorageControl);
 
             save(d);

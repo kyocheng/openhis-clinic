@@ -669,6 +669,10 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
                 }
 
                 receptionEvt.setRegistration(this.registrationService.save(registrationEntity));
+                // 新建快速接诊/零售挂号后，局部 registration 与事件 ID 必须指向真实挂号单，
+                // 否则后续病历/处方保存会使用临时 UUID 或空引用。
+                registration = receptionEvt.getRegistration();
+                receptionEvt.setId(registration.getId());
             }
 
             if (InstantPatient.INSTANT.getCode() == receptionEvt.getType()) {
@@ -692,6 +696,13 @@ public class MedicalRecordService extends CrudService<MedicalRecordDao, MedicalR
                 }
                 MedicalRecord medicalRecord = receptionEvt.getMedicalRecord();
                 medicalRecord.setRegistration(registration);
+                if (medicalRecord.getCompany() == null) {
+                    medicalRecord.setCompany(registration.getCompany());
+                }
+                if (medicalRecord.getDoctor() == null) {
+                    medicalRecord.setDoctor(registration.getDoctor() != null
+                            ? registration.getDoctor() : SessionUtils.getUser());
+                }
                 //保存更新病例填写信息
                 this.save(medicalRecord);
             }

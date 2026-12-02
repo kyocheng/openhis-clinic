@@ -61,4 +61,26 @@ public class PrescriptionFlowTest extends FlowTestSupport {
                 BigDecimal.class, DRUG_ID, COMPANY_ID);
         assertTrue("开具处方后应预占库存", occupy.compareTo(BigDecimal.ZERO) > 0);
     }
+
+    @Test
+    public void invalidPrescriptionReleasesStockAndMarksRegistration() throws Exception {
+        Patient patient = newPatient("处方作废患者");
+        Registration registration = newRegistration(patient);
+        stockIn(DRUG_ID, 100, new Date(System.currentTimeMillis() + 365L * 24 * 3600 * 1000));
+        RecipelInfo info = prescribe(registration, patient, 10);
+
+        int rows = recipelInfoService.invalid(info.getId());
+        assertEquals(1, rows);
+
+        RecipelInfo saved = recipelInfoService.get(info.getId());
+        assertEquals(Integer.valueOf(-1), saved.getStatus());
+
+        BigDecimal occupy = jdbcTemplate.queryForObject(
+                "select occupy_stock from medicinal_stock_control where drug_stuff_id = ? and company_id = ?",
+                BigDecimal.class, DRUG_ID, COMPANY_ID);
+        assertEquals("作废后应释放预占", 0, occupy.compareTo(BigDecimal.ZERO));
+
+        Registration after = registrationService.get(registration.getId());
+        assertEquals("1", after.getRecipeStatus());
+    }
 }

@@ -479,17 +479,16 @@
 
     <select id="getByDrugOrStuffIds" resultType="java.math.BigDecimal">
         SELECT
-        sum(supplierStock.least_bid*(a.storage_stock-a.used_stock-a.reimburse_stock))
+        IFNULL(sum(supplierStock.least_bid*(a.storage_stock-a.used_stock-a.reimburse_stock)), 0)
         FROM medicinal_storage_control a
         <include refid="medicinalStorageControlJoins"/>
         WHERE
         a.id>0
         AND a.del_flag=0
         AND a.storage_stock>0
-<!--        AND a.drug_stuff_id in (-->
-<!--            <foreach collection="list" item="item" separator=",">-->
-<!--                #{item.id}-->
-<!--            </foreach>-->
-<!--        )-->
+        AND a.drug_stuff_id IN
+        <foreach collection="list" item="item" open="(" separator="," close=")">
+            #{item.id}
+        </foreach>
     </select>
 </mapper>

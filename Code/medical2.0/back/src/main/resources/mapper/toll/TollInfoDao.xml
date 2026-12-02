@@ -935,7 +935,7 @@
 
     <select id="getypjxcmanagementcounts" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.goods_name ypmc,a.bar_code txm,a.standard_code gyzz,b.norms gg,f.name sccj,
-        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,h.name dw,
+        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,packUnit.name dw,
         ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
         ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
         sum(IF(msc.create_date > #{kssj} and msc.create_date&lt; #{jssj},msc.storage_stock,0)) bqrk,
@@ -965,7 +965,7 @@
         where create_date between #{kssj} and #{jssj}
         group by company_id ,supplier_stock_id ) i on i.company_id =a.company_id and i.supplier_stock_id =b.id
         left join sys_dict_item j on a.preparation_unit=j.value and j.del_flag ='0'
-        left join sys_dict_item h on a.pack=h.value and j.del_flag ='0'
+        left join sys_dict_item packUnit on a.pack=packUnit.value and packUnit.del_flag ='0'
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         where
          msc.id is not null
@@ -989,7 +989,7 @@
         </if>
 
         group by oc.id,oc.name, a.code,a.goods_name ,a.bar_code ,a.standard_code ,b.norms ,f.name ,a.`type` ,
-        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.preparation,j.name,h.name
+        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.preparation,j.name,packUnit.name
         <if test="orderby=='code'">
             order by a.code desc
         </if>
@@ -1000,7 +1000,7 @@
 
     <!--<select id="getypjxcmanagement" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.goods_name ypmc,a.bar_code txm,a.standard_code gyzz,b.norms gg,f.name sccj,
-        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,h.name dw,
+        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,packUnit.name dw,
         ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
         ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
         sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
@@ -1028,7 +1028,7 @@
         where create_date between #{kssj} and #{jssj}
         group by company_id ,supplier_stock_id ) i on i.company_id =a.company_id and i.supplier_stock_id =b.id
         left join sys_dict_item j on a.preparation_unit=j.value and j.del_flag ='0'
-        left join sys_dict_item h on a.pack=h.value and j.del_flag ='0'
+        left join sys_dict_item packUnit on a.pack=packUnit.value and packUnit.del_flag ='0'
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         where
         msc.id is not null
@@ -1054,7 +1054,7 @@
             and (b.batch_no like concat('%',#{ph},'%'))
         </if>
         group by oc.id,oc.name, a.code,a.goods_name ,a.bar_code ,a.standard_code ,b.norms ,f.name ,a.`type` ,
-        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.preparation,j.name,h.name
+        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.preparation,j.name,packUnit.name
         <if test="orderby=='code'">
             order by a.code desc
         </if>
@@ -1066,7 +1066,7 @@
 
     <select id="getypjxcmanagement" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.goods_name ypmc,a.bar_code txm,a.standard_code gyzz,b.norms gg,f.name sccj,
-        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,h.name dw,
+        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,packUnit.name dw,
         ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
         ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
         sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
@@ -1101,7 +1101,7 @@
         where create_date between #{kssj} and #{jssj}
         group by company_id ,supplier_stock_id ) i on i.company_id =a.company_id and i.supplier_stock_id =b.id
         left join sys_dict_item j on a.preparation_unit=j.value and j.del_flag ='0'
-        left join sys_dict_item h on a.pack=h.value and j.del_flag ='0'
+        left join sys_dict_item packUnit on a.pack=packUnit.value and packUnit.del_flag ='0'
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         where
         msc.id is not null
@@ -1124,7 +1124,7 @@
             and (b.batch_no like concat('%',#{ph},'%'))
         </if>
         group by oc.id,oc.name, a.code,a.goods_name ,a.bar_code ,a.standard_code ,b.norms ,f.name ,a.`type` ,
-        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.preparation,j.name,h.name
+        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.preparation,j.name,packUnit.name
         <if test="orderby=='code'">
             order by a.code desc
         </if>
@@ -1368,7 +1368,7 @@
 
     <select id="getcljxcmanagementcounts" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.name ypmc,a.bar_code txm,b.norms gg,f.name sccj,
-        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.pack_number zj,j.name zxdw,h.name dw,
+        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.pack_number zj,j.name zxdw,packUnit.name dw,
         ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
         ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
         sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
@@ -1398,7 +1398,7 @@
         where create_date between #{kssj} and #{jssj}
         group by company_id ,supplier_stock_id ) i on (a.company_id = i.company_id or #{jgid} = i.company_id) and i.supplier_stock_id =b.id
         left join sys_dict_item j on a.min_unit=j.value and j.del_flag ='0'
-        left join sys_dict_item h on a.pack_unit=h.value and h.del_flag ='0'
+        left join sys_dict_item packUnit on a.pack_unit=packUnit.value and packUnit.del_flag ='0'
         left join org_company oc on (a.company_id = oc.id or #{jgid} = oc.id) and oc.del_flag ='0'
         where
         a.del_flag ='0' and b.del_flag ='0' and msc.id is not null
@@ -1424,7 +1424,7 @@
             and (b.batch_no like concat('%',#{ph},'%'))
         </if>
         group by oc.id,oc.name, a.code,a.name ,a.bar_code ,b.norms ,f.name ,a.`type` ,
-        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,a.pack_number,j.name,h.name,i.pdsl
+        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,a.pack_number,j.name,packUnit.name,i.pdsl
         <if test="orderby=='code'">
             order by a.code desc
         </if>
@@ -1435,7 +1435,7 @@
 
     <select id="getcljxcmanagement" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.name ypmc,a.bar_code txm,b.norms gg,f.name sccj,
-        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.pack_number zj,j.name zxdw,h.name dw,
+        d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.pack_number zj,j.name zxdw,packUnit.name dw,
         ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
         ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
         sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
@@ -1465,7 +1465,7 @@
         where create_date between #{kssj} and #{jssj}
         group by company_id ,supplier_stock_id ) i on (a.company_id = i.company_id or #{jgid} = i.company_id) and i.supplier_stock_id =b.id
         left join sys_dict_item j on a.min_unit=j.value and j.del_flag ='0'
-        left join sys_dict_item h on a.pack_unit=h.value and h.del_flag ='0'
+        left join sys_dict_item packUnit on a.pack_unit=packUnit.value and packUnit.del_flag ='0'
         left join org_company oc on (a.company_id = oc.id or #{jgid} = oc.id) and oc.del_flag ='0'
         where
         a.del_flag ='0' and b.del_flag ='0' and msc.id is not null
@@ -1491,7 +1491,7 @@
             and (b.batch_no like concat('%',#{ph},'%'))
         </if>
         group by oc.id,oc.name, a.code,a.name ,a.bar_code ,b.norms ,f.name ,a.`type` ,
-        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.pack_number,j.name,h.name
+        d.name ,b.retail_price ,b.bid ,b.batch_no ,b.end_date,c.all_bid,g.sl,i.pdsl,a.pack_number,j.name,packUnit.name
         <if test="orderby=='code'">
             order by a.code desc
         </if>
@@ -1535,7 +1535,7 @@
         where create_date between #{kssj} and #{jssj}
         group by company_id ,supplier_stock_id ) i on (a.company_id = i.company_id or #{jgid} = i.company_id) and i.supplier_stock_id =b.id
         left join sys_dict_item j on a.min_unit=j.value and j.del_flag ='0'
-        left join sys_dict_item h on a.pack_unit=h.value and h.del_flag ='0'
+        left join sys_dict_item packUnit on a.pack_unit=packUnit.value and packUnit.del_flag ='0'
         left join org_company oc on (a.company_id = oc.id or #{jgid} = oc.id) and oc.del_flag ='0'
         where
         a.del_flag ='0' and b.del_flag ='0' and msc.id is not null

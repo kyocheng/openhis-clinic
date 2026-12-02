@@ -682,7 +682,11 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
 
     @Transactional
     public BigDecimal getByDrugOrStuffIds(List drugOrStuffIds) {
-        return this.dao.getByDrugOrStuffIds(drugOrStuffIds);
+        if (drugOrStuffIds == null || drugOrStuffIds.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal total = this.dao.getByDrugOrStuffIds(drugOrStuffIds);
+        return total == null ? BigDecimal.ZERO : total;
     }
 
 

@@ -516,7 +516,7 @@
     <select id="schedule" parameterType="java.lang.String"
             resultType="int">
         SELECT
-        sum(a.executions) - sum(total) as treatment
+        IFNULL(sum(a.executions), 0) - IFNULL(sum(total), 0) as treatment
         FROM recipel_detail a
         WHERE a.recipel_info_id = #{id}
     </select>
