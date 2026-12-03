@@ -1,0 +1,11 @@
+[Unit]
+Description=把脉云诊所每日数据库备份
+Documentation=file:///opt/openhis-clinic/current/deploy/README.md
+After=mysql.service
+Requires=mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/openhis-clinic/bin/backup.sh
+Nice=19
+IOSchedulingClass=idle

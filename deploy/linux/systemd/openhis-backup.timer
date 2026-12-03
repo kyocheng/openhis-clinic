@@ -1,0 +1,12 @@
+[Unit]
+Description=把脉云诊所每日数据库备份定时器
+Documentation=file:///opt/openhis-clinic/current/deploy/README.md
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=openhis-backup.service
+
+[Install]
+WantedBy=timers.target

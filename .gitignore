@@ -42,3 +42,7 @@ out/
 .DS_Store
 deploy/backups/
 deploy/nginx/ssl/
+
+# Linux/腾讯云发布包与服务器配置
+deploy/dist/
+deploy/linux/deploy.env

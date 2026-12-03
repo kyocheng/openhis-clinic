@@ -44,3 +44,14 @@
 OpenHIS诊所系统是一款适用于社区卫生服务站、村卫生室、各类民营诊所的门诊管理系统，包含预约登记、就诊、收费发药、报表查询和库存管理5个核心模块。源码支持本地化/SaaS部署，支持二次开发及医保对接，支持与OpenHIS医院系统联合部署县域医共体。
 
 如需要其他产品源码，可访问天天开源官网。
+
+
+## 部署方式
+
+| 模式 | 适用 | 入口 |
+| --- | --- | --- |
+| macOS 本机 | 诊所内网一体机（Homebrew MySQL + 本机 nginx） | [deploy/README.md](deploy/README.md) |
+| 腾讯云轻量 2C2G | 公网/多终端/扫码登记/大屏叫号（Ubuntu 22.04） | [deploy/linux/README.md](deploy/linux/README.md) |
+
+腾讯云模式在 Mac 上执行 `./deploy/package-release.sh --build` 生成发布包，上传到轻量服务器后执行
+`sudo ./deploy/install.sh --domain <域名>`；服务器只装 JRE8 / MySQL / nginx，不需要 Maven/Node。

@@ -1,0 +1,34 @@
+# 把脉云诊所 · MySQL 8.0 低内存配置（2C2G 轻量服务器）
+#
+# 放置位置：/etc/mysql/mysql.conf.d/zz-openhis-lowmem.cnf
+# 说明：
+#   - 数据库仅约 18 MB，192M buffer pool 足够；
+#   - 关闭 performance_schema / binlog / mysqlx，显著降低常驻内存；
+#   - 关闭 binlog 后无法 PITR，依赖每日全量备份 + 云快照；
+#   - 如升级到 2C4G，可把 buffer pool 调到 384M。
+#
+[mysqld]
+bind-address = 127.0.0.1
+mysqlx = 0
+skip-log-bin
+performance_schema = OFF
+
+innodb_buffer_pool_size = 192M
+innodb_redo_log_capacity = 128M
+innodb_flush_method = O_DIRECT
+innodb_io_capacity = 200
+innodb_io_capacity_max = 400
+
+max_connections = 50
+table_open_cache = 256
+table_definition_cache = 400
+thread_cache_size = 8
+
+tmp_table_size = 32M
+max_heap_table_size = 32M
+sort_buffer_size = 1M
+join_buffer_size = 1M
+read_buffer_size = 512K
+read_rnd_buffer_size = 512K
+
+default-time-zone = '+08:00'

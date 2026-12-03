@@ -95,7 +95,7 @@
         LEFT JOIN sys_dict_item gender ON gender.value = patient.gender
         LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_id AND recipelInfo.is_pay != '0'
         LEFT JOIN sys_dict_item recipelType ON recipelType.value = recipelInfo.recipel_type
-        LEFT JOIN recipel_Detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id
+        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id
 
         left join drug drug on drug.id = recipelDetail.drug_stuff_id
         left join stuff stuff on stuff.id = recipelDetail.drug_stuff_id
@@ -491,7 +491,7 @@
         LEFT JOIN registration registration ON registration.id = recipelInfo.registration_id
         LEFT JOIN clinic_office co ON co.id = registration.department_id
         LEFT JOIN sys_dict_item recipelType ON recipelType.value = recipelInfo.recipel_type
-        LEFT JOIN recipel_Detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id
+        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id
         left join drug drug on drug.id = recipelDetail.drug_stuff_id
         left join sys_dict_item sdi on sdi.value = drug.dosis_unit
         LEFT JOIN sys_dict_item dosisUnit ON dosisUnit.value = drug.dosis_unit
@@ -549,7 +549,7 @@
 
         LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_id AND recipelInfo.is_pay != '0'
         LEFT JOIN sys_dict_item recipelType ON recipelType.value = recipelInfo.recipel_type
-        LEFT JOIN recipel_Detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id
+        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id
 
         left join drug drug on drug.id = recipelDetail.drug_stuff_id
         LEFT JOIN sys_dict_item dosisUnit ON dosisUnit.value = drug.dosis_unit

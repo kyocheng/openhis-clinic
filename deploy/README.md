@@ -1,4 +1,15 @@
-# OpenHIS 云诊所 · 本机生产部署（macOS 原生）
+# OpenHIS 云诊所 · 部署总览（macOS 本机 / 腾讯云轻量）
+
+| 模式 | 适用 | 入口 |
+| --- | --- | --- |
+| **macOS 本机**（本文） | 诊所内网一体机，Homebrew MySQL + 本机 nginx | `./deploy/start.sh` |
+| **腾讯云轻量** | 公网/多终端/扫码登记/大屏叫号，2C2G Ubuntu 22.04 | [deploy/linux/README.md](linux/README.md) |
+
+> 两种模式共用同一套后端 jar + 前端 dist；腾讯云模式在 Mac 上打包，服务器只装 JRE8 / MySQL / nginx。
+
+---
+
+## macOS 本机模式
 
 当前工程**不使用 Docker**：本机 MySQL + 自编译 jar + 自编译 dist + **nginx HTTPS**。
 

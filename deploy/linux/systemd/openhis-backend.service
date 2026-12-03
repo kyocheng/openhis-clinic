@@ -1,0 +1,35 @@
+[Unit]
+Description=把脉云诊所后端 (gserver)
+Documentation=file:///opt/openhis-clinic/current/deploy/README.md
+After=network-online.target mysql.service
+Wants=network-online.target
+Requires=mysql.service
+
+[Service]
+Type=simple
+User=openhis
+Group=openhis
+WorkingDirectory=/var/lib/openhis-clinic
+EnvironmentFile=/etc/openhis-clinic/deploy.env
+ExecStart=/usr/bin/java $JAVA_OPTS -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -Djava.awt.headless=true -jar /opt/openhis-clinic/current/app/gserver.jar --spring.profiles.active=prod --server.address=127.0.0.1 --server.port=7016 $EXTRA_ARGS
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+TimeoutStartSec=180
+TimeoutStopSec=30
+LimitNOFILE=65535
+UMask=0027
+
+# 基础加固：应用只读系统目录，仅 /var/lib/openhis-clinic 可写
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/openhis-clinic
+
+[Install]
+WantedBy=multi-user.target
