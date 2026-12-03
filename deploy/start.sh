@@ -5,12 +5,12 @@
 # 组件：
 #   MySQL 8（本机 3306，库 md_yzs，账号 clinic/clinic123456）
 #   后端 gserver（JDK8，127.0.0.1:7016，profile 由 deploy.env 决定，生产为 prod）
-#   前端 dist（Node16 静态服务器，127.0.0.1:7020，/api 反向代理到 7016）
+#   前端 dist（nginx 直接托管，HTTPS 443；/api 反向代理到后端 7016）
 #
 # 用法：
 #   deploy/start.sh            启动 / 重启全部服务
 #   deploy/start.sh backend    只（重）启后端
-#   deploy/start.sh frontend   只（重）启前端
+#   deploy/start.sh frontend   只（重）启前端（nginx）
 #   deploy/status.sh           查看状态
 #   deploy/stop.sh             停止全部
 #
@@ -52,6 +52,7 @@ LOG_DIR="$DEPLOY_DIR/logs"
 RUN_DIR="$DEPLOY_DIR/run"
 BACKEND_PID_FILE="$RUN_DIR/backend.pid"
 FRONTEND_PID_FILE="$RUN_DIR/frontend.pid"
+NGINX_SH="$DEPLOY_DIR/nginx.sh"
 
 mkdir -p "$LOG_DIR" "$RUN_DIR"
 
@@ -193,49 +194,31 @@ start_backend() {
   fi
 }
 
-start_frontend() {
+start_nginx() {
   if [[ ! -f "$DIST/index.html" ]]; then
     red "前端产物不存在: $DIST/index.html"
-    red "请先构建：cd Code/medical2.0/client && yarn build（需 Node16）"
+    red "请先构建：./deploy/build-frontend.sh"
     exit 1
   fi
-  local node_bin="${NODE_BIN:-$NODE_BIN_DEFAULT}"
-  [[ -x "$node_bin" ]] || node_bin="$(command -v node || true)"
-  [[ -n "$node_bin" ]] || { red "找不到 Node，可设置 NODE_BIN"; exit 1; }
 
-  stop_port_owner "$FRONTEND_PORT" "前端" || exit 1
+  # 迁移：停掉旧的 Node 静态前端（7020），改由 nginx 直接托管 dist
+  kill_pid_file "$FRONTEND_PID_FILE" "旧前端"
+  stop_port_owner "${FRONTEND_PORT:-7020}" "旧前端" || true
 
-  info "启动前端静态服务器 (port=$FRONTEND_PORT, api=http://127.0.0.1:$BACKEND_PORT)"
-  rotate_log "$LOG_DIR/frontend.log"
-  (
-    export PORT="$FRONTEND_PORT"
-    export API_TARGET="http://127.0.0.1:$BACKEND_PORT"
-    export ROOT="$DIST"
-    exec "$node_bin" "$DEPLOY_DIR/frontend-server.js"
-  ) >>"$LOG_DIR/frontend.log" 2>&1 &
-  echo $! >"$FRONTEND_PID_FILE"
-  info "前端 PID $(cat "$FRONTEND_PID_FILE")，日志 $LOG_DIR/frontend.log"
-  wait_http "http://127.0.0.1:$FRONTEND_PORT/healthz" 60 "前端" || {
-    tail -20 "$LOG_DIR/frontend.log" || true
-    exit 1
-  }
-  local listen_pid; listen_pid="$(port_pid "$FRONTEND_PORT")"
-  if [[ "$listen_pid" != "$(cat "$FRONTEND_PID_FILE")" ]]; then
-    red "端口 $FRONTEND_PORT 实际监听 PID=$listen_pid，与本次启动 PID=$(cat "$FRONTEND_PID_FILE") 不一致"
-    tail -20 "$LOG_DIR/frontend.log" || true
-    exit 1
-  fi
+  info "启动 nginx（HTTPS + 自动证书 + 内网 IP）"
+  "$NGINX_SH" start
 }
 
 smoke_test() {
   info "健康检查"
-  local code
-  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FRONTEND_PORT/" || true)"
-  printf '  页面      http://127.0.0.1:%s/        -> %s\n' "$FRONTEND_PORT" "$code"
-  code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$FRONTEND_PORT/api/auth/token" -d 'loginName=super&password=123456' || true)"
-  printf '  登录接口  POST /api/auth/token          -> %s\n' "$code"
-  local body
-  body="$(curl -s -X POST "http://127.0.0.1:$FRONTEND_PORT/api/auth/token" -d 'loginName=super&password=123456' | head -c 120 || true)"
+  local port base code body
+  port="$(cat "$RUN_DIR/nginx.port" 2>/dev/null || echo "${HTTPS_PORT:-443}")"
+  base="https://127.0.0.1:$port"
+  code="$(curl -k -s -o /dev/null -w '%{http_code}' "$base/" || true)"
+  printf '  页面      %s/  -> %s\n' "$base" "$code"
+  code="$(curl -k -s -o /dev/null -w '%{http_code}' -X POST "$base/api/auth/token" -d 'loginName=super&password=123456' || true)"
+  printf '  登录接口  POST /api/auth/token -> %s\n' "$code"
+  body="$(curl -k -s -X POST "$base/api/auth/token" -d 'loginName=super&password=123456' | head -c 120 || true)"
   printf '  返回      %s\n' "${body:-<空>}"
 }
 
@@ -245,19 +228,19 @@ main() {
     all)
       check_mysql
       kill_pid_file "$BACKEND_PID_FILE" "后端"
-      kill_pid_file "$FRONTEND_PID_FILE" "前端"
+      kill_pid_file "$FRONTEND_PID_FILE" "旧前端"
       start_backend
-      start_frontend
+      start_nginx
       smoke_test
       printf '\n'
-      green "部署完成：http://127.0.0.1:$FRONTEND_PORT/  账号 super / 123456"
+      green "部署完成：$("$NGINX_SH" url)  账号 super / 123456"
       ;;
     backend)
       check_mysql
       start_backend
       ;;
     frontend)
-      start_frontend
+      start_nginx
       ;;
     *)
       red "用法: deploy/start.sh [all|backend|frontend]"

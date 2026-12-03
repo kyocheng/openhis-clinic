@@ -1,0 +1,2209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1220">
+<title>叫号大屏</title>
+<!-- 空图标，避免浏览器额外请求 /favicon.ico；页面不引用任何外部字体或图片 -->
+<link rel="icon" href="data:,">
+<style>
+    /* ==================== 基础与主题 ==================== */
+    :root {
+        --bg-start: #0b1220;
+        --bg-end: #101a2e;
+        --accent: #4ea1ff;
+        --text: #eef5ff;
+        --muted: #8fa8c8;
+        --line: rgba(126, 166, 219, 0.18);
+        --card-top: rgba(23, 39, 68, 0.92);
+        --card-bottom: rgba(12, 23, 43, 0.96);
+        --green: #38d996;
+        --red: #ff5d6c;
+        --amber: #ffc857;
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    /* hidden 属性必须能覆盖各元素的 display，避免空态/按钮仍被显示 */
+    [hidden] {
+        display: none !important;
+    }
+
+    html,
+    body {
+        height: 100%;
+    }
+
+    html {
+        background: #0b1220;
+    }
+
+    body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden; /* 电视大屏不允许出现滚动条 */
+        display: flex;
+        flex-direction: column;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+            "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", Arial, sans-serif;
+        background:
+            radial-gradient(1200px 620px at 50% -12%, rgba(78, 161, 255, 0.16), transparent 62%),
+            radial-gradient(900px 520px at 100% 100%, rgba(35, 86, 160, 0.10), transparent 58%),
+            linear-gradient(160deg, var(--bg-start) 0%, #0d1526 45%, var(--bg-end) 100%);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    button {
+        font-family: inherit;
+    }
+
+    /* ==================== 顶部信息栏 ==================== */
+    .topbar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: clamp(12px, 1.4vw, 28px);
+        padding: clamp(12px, 1.7vh, 22px) clamp(16px, 2.1vw, 40px) clamp(8px, 1vh, 14px);
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(11, 18, 32, 0.55), rgba(11, 18, 32, 0));
+    }
+
+    .brand {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
+
+    .brand h1 {
+        margin: 0;
+        max-width: 42vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: clamp(26px, 1.85vw, 36px);
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: 0.06em;
+        text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4);
+    }
+
+    .top-right {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: clamp(10px, 1.1vw, 22px);
+    }
+
+    .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.03);
+        white-space: nowrap;
+    }
+
+    .status-dot {
+        flex: 0 0 auto;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--amber);
+        box-shadow: 0 0 10px rgba(255, 200, 87, 0.6);
+    }
+
+    .status-text {
+        font-size: clamp(13px, 0.92vw, 17px);
+        letter-spacing: 0.02em;
+        color: #c6d7ee;
+    }
+
+    .status.is-online .status-dot {
+        background: var(--green);
+        box-shadow: 0 0 12px rgba(56, 217, 150, 0.8);
+        animation: dotPulse 2.2s ease-out infinite;
+    }
+
+    .status.is-online .status-text {
+        color: #bff4dd;
+    }
+
+    .status.is-offline .status-dot,
+    .status.is-auth .status-dot {
+        background: var(--red);
+        box-shadow: 0 0 12px rgba(255, 93, 108, 0.8);
+    }
+
+    .status.is-offline .status-text,
+    .status.is-auth .status-text {
+        color: #ffc7cd;
+    }
+
+    .btn {
+        appearance: none;
+        -webkit-appearance: none;
+        padding: 8px 14px;
+        border: 1px solid rgba(78, 161, 255, 0.30);
+        border-radius: 10px;
+        background: rgba(78, 161, 255, 0.08);
+        color: #d7e8ff;
+        font-size: clamp(13px, 0.92vw, 17px);
+        line-height: 1;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+
+    .btn:hover {
+        border-color: rgba(78, 161, 255, 0.55);
+        background: rgba(78, 161, 255, 0.18);
+    }
+
+    .btn:active {
+        background: rgba(78, 161, 255, 0.26);
+    }
+
+    .btn:focus-visible {
+        outline: 2px solid #9ccaff;
+        outline-offset: 2px;
+    }
+
+    .btn.is-on {
+        border-color: rgba(56, 217, 150, 0.45);
+        background: rgba(56, 217, 150, 0.12);
+        color: #dff7ea;
+    }
+
+    .clock {
+        color: #e4efff;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New", monospace;
+        font-size: clamp(18px, 1.45vw, 28px);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        text-shadow: 0 0 18px rgba(78, 161, 255, 0.18);
+    }
+
+    /* ==================== 中部诊室网格 ==================== */
+    .stage {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding: clamp(10px, 1.6vh, 20px) clamp(16px, 2.1vw, 40px) clamp(6px, 1vh, 12px);
+    }
+
+    .room-grid {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        grid-auto-rows: minmax(0, 1fr);
+        gap: 20px;
+        align-content: stretch;
+        overflow: hidden;
+    }
+
+    .empty-state {
+        flex: 1 1 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        text-align: center;
+        color: #9db5d5;
+        font-size: clamp(28px, 2.4vw, 54px);
+        letter-spacing: 0.12em;
+    }
+
+    .room-card {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        gap: clamp(2px, 0.4vh, 6px);
+        padding: clamp(12px, 1.15vw, 24px) clamp(12px, 1vw, 22px);
+        border: 1px solid rgba(92, 139, 204, 0.24);
+        border-radius: clamp(14px, 0.95vw, 22px);
+        background:
+            radial-gradient(120% 100% at 50% 0%, rgba(78, 161, 255, 0.10), transparent 52%),
+            linear-gradient(180deg, var(--card-top), var(--card-bottom));
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+        transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    /* 卡片顶部的一条冷色高光 */
+    .room-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 12%;
+        right: 12%;
+        height: 2px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, transparent, rgba(78, 161, 255, 0.85), transparent);
+        opacity: 0.55;
+    }
+
+    .room-card.is-idle::before {
+        opacity: 0.22;
+    }
+
+    .card-head {
+        width: 100%;
+        min-width: 0;
+        text-align: center;
+        line-height: 1.15;
+    }
+
+    .office {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #eaf3ff;
+        font-size: clamp(24px, 1.65vw, 34px);
+        font-weight: 700;
+        letter-spacing: 0.05em;
+    }
+
+    .doctor {
+        margin-top: 2px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--muted);
+        font-size: clamp(17px, 1.18vw, 24px);
+        font-weight: 500;
+        letter-spacing: 0.03em;
+    }
+
+    /* 头部固定在卡片顶部，号码/患者/等待人数作为整体在剩余空间内垂直居中 */
+    .card-main {
+        flex: 1 1 auto;
+        width: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(4px, 0.8vh, 12px);
+        overflow: hidden;
+    }
+
+    .ticket-wrap {
+        flex: 0 0 auto;
+        width: 100%;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+
+    .ticket {
+        max-width: 100%;
+        padding: 0 0.04em;
+        overflow: hidden;
+        white-space: nowrap;
+        color: #4ea1ff;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New", monospace;
+        font-size: clamp(72px, 12vw, 180px);
+        font-weight: 800;
+        line-height: 0.86;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+        text-shadow: 0 0 16px rgba(78, 161, 255, 0.65), 0 0 48px rgba(78, 161, 255, 0.32);
+    }
+
+    /* 号码位数多时先降一档，最终还会由脚本按卡片宽度自适应 */
+    .ticket.is-long {
+        font-size: clamp(54px, 8.5vw, 128px);
+    }
+
+    .ticket.is-xlong {
+        font-size: clamp(40px, 6.5vw, 96px);
+    }
+
+    .ticket.is-idle {
+        color: #a7c6ea;
+        font-size: clamp(40px, 5vw, 96px);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-shadow: 0 0 18px rgba(120, 170, 235, 0.28);
+    }
+
+    .card-foot {
+        width: 100%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(2px, 0.45vh, 8px);
+    }
+
+    .patient {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #f2f8ff;
+        font-size: clamp(26px, 1.9vw, 38px);
+        font-weight: 600;
+        line-height: 1.15;
+        letter-spacing: 0.04em;
+    }
+
+    .visit-line {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #a5bddb;
+        font-size: clamp(15px, 1.05vw, 22px);
+        line-height: 1.3;
+        letter-spacing: 0.03em;
+    }
+
+    .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: clamp(2px, 0.4vh, 6px);
+        padding: 5px 14px;
+        border: 1px solid rgba(255, 200, 87, 0.30);
+        border-radius: 999px;
+        background: rgba(255, 200, 87, 0.08);
+        color: #ffd98a;
+        font-size: clamp(14px, 0.95vw, 19px);
+        line-height: 1.2;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+    }
+
+    /* 无当前叫号时隐藏患者行；引导语按“候诊中/空闲”由脚本决定 */
+    .waiting-nos {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #8fb4dd;
+        font-size: clamp(13px, 0.92vw, 18px);
+        line-height: 1.3;
+        letter-spacing: 0.04em;
+    }
+
+    /* ==================== 诊室较多时逐级缩小字号 ==================== */
+    .room-grid.is-many .room-card {
+        gap: 4px;
+        padding: clamp(9px, 0.8vw, 16px);
+        border-radius: 16px;
+    }
+
+    .room-grid.is-many .office {
+        font-size: clamp(20px, 1.45vw, 28px);
+    }
+
+    .room-grid.is-many .doctor {
+        font-size: clamp(15px, 1.02vw, 20px);
+    }
+
+    .room-grid.is-many .ticket {
+        font-size: clamp(56px, 8vw, 132px);
+    }
+
+    .room-grid.is-many .ticket.is-idle {
+        font-size: clamp(32px, 4vw, 72px);
+    }
+
+    .room-grid.is-many .patient {
+        font-size: clamp(21px, 1.55vw, 30px);
+    }
+
+    .room-grid.is-many .visit-line {
+        font-size: clamp(13px, 0.88vw, 18px);
+    }
+
+    .room-grid.is-many .badge {
+        padding: 3px 10px;
+        font-size: clamp(12px, 0.82vw, 16px);
+    }
+
+    .room-grid.is-many .waiting-nos {
+        font-size: clamp(11px, 0.78vw, 15px);
+    }
+
+    .room-grid.is-dense .room-card {
+        gap: 2px;
+        padding: clamp(7px, 0.6vw, 12px);
+    }
+
+    .room-grid.is-dense .office {
+        font-size: clamp(17px, 1.15vw, 23px);
+    }
+
+    .room-grid.is-dense .doctor {
+        font-size: clamp(12px, 0.82vw, 16px);
+    }
+
+    .room-grid.is-dense .ticket {
+        font-size: clamp(40px, 5.6vw, 92px);
+    }
+
+    .room-grid.is-dense .ticket.is-idle {
+        font-size: clamp(25px, 3vw, 52px);
+    }
+
+    .room-grid.is-dense .patient {
+        font-size: clamp(17px, 1.2vw, 24px);
+    }
+
+    .room-grid.is-dense .visit-line {
+        font-size: clamp(11px, 0.75vw, 15px);
+    }
+
+    .room-grid.is-dense .badge {
+        padding: 2px 8px;
+        font-size: clamp(10px, 0.7vw, 14px);
+    }
+
+    .room-grid.is-dense .waiting-nos {
+        font-size: clamp(9px, 0.64vw, 12px);
+    }
+
+    .room-grid.is-xdense .office {
+        font-size: clamp(15px, 1vw, 20px);
+    }
+
+    .room-grid.is-xdense .doctor {
+        font-size: clamp(11px, 0.7vw, 14px);
+    }
+
+    .room-grid.is-xdense .ticket {
+        font-size: clamp(30px, 4vw, 72px);
+    }
+
+    .room-grid.is-xdense .ticket.is-idle {
+        font-size: clamp(20px, 2.4vw, 42px);
+    }
+
+    .room-grid.is-xdense .patient {
+        font-size: clamp(14px, 1vw, 19px);
+    }
+
+    .room-grid.is-xdense .visit-line {
+        font-size: clamp(10px, 0.65vw, 13px);
+    }
+
+    .room-grid.is-xdense .badge {
+        padding: 2px 6px;
+        font-size: clamp(9px, 0.62vw, 12px);
+    }
+
+    .room-grid.is-xdense .waiting-nos {
+        font-size: clamp(8px, 0.55vw, 10px);
+    }
+
+    /* ==================== 登记二维码（候诊区扫码） ==================== */
+    .register-qr {
+        position: fixed;
+        right: 20px;
+        bottom: 84px;
+        z-index: 30;
+        width: 216px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #ffffff;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+        text-align: center;
+    }
+
+    .register-qr-box {
+        width: 192px;
+        height: 192px;
+        margin: 0 auto;
+        background: #ffffff;
+    }
+
+    .register-qr-box canvas,
+    .register-qr-box img,
+    .register-qr-box table {
+        width: 192px !important;
+        height: 192px !important;
+    }
+
+    .register-qr-title {
+        margin-top: 6px;
+        font-size: clamp(14px, 0.95vw, 18px);
+        font-weight: 700;
+        color: #1f2d3d;
+        letter-spacing: 0.04em;
+    }
+
+    .register-qr-sub {
+        margin-top: 2px;
+        font-size: clamp(11px, 0.72vw, 14px);
+        color: #6b7a90;
+    }
+
+    @media (max-width: 900px) {
+        .register-qr {
+            display: none;
+        }
+    }
+
+    /* 宽屏时为右下角二维码预留一列，避免遮挡诊室卡片 */
+    @media (min-width: 901px) {
+        body.has-register-qr .stage {
+            padding-right: 252px;
+        }
+    }
+
+    /* ==================== 底部最近叫号滚动条 ==================== */
+    .ticker-bar {
+        flex: 0 0 auto;
+        height: clamp(54px, 6.4vh, 76px);
+        margin: 0 clamp(16px, 2.1vw, 40px) clamp(10px, 1.4vh, 18px);
+        display: flex;
+        align-items: center;
+        gap: clamp(14px, 1.2vw, 22px);
+        overflow: hidden;
+        border-top: 1px solid var(--line);
+    }
+
+    .ticker-label {
+        flex: 0 0 auto;
+        padding-right: clamp(14px, 1.2vw, 22px);
+        border-right: 1px solid var(--line);
+        color: var(--accent);
+        font-size: clamp(13px, 0.9vw, 17px);
+        letter-spacing: 0.12em;
+        white-space: nowrap;
+    }
+
+    .ticker-viewport {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+        mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+    }
+
+    .ticker-track {
+        display: flex;
+        align-items: center;
+        width: max-content;
+        animation-name: tickerScroll;
+        animation-duration: 40s;
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
+        will-change: transform;
+    }
+
+    .ticker-group {
+        display: flex;
+        align-items: center;
+        gap: clamp(30px, 2.6vw, 58px);
+        padding-right: clamp(30px, 2.6vw, 58px);
+    }
+
+    .ticker-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.5em;
+        white-space: nowrap;
+        color: #b8cce6;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New", monospace;
+        font-size: clamp(15px, 1.02vw, 20px);
+        line-height: 1;
+        letter-spacing: 0.02em;
+    }
+
+    .ticker-ticket {
+        color: #6fb6ff;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+    }
+
+    .ticker-name {
+        color: #e4efff;
+    }
+
+    .ticker-office {
+        color: #93abc9;
+    }
+
+    .ticker-time {
+        color: #7c94b3;
+    }
+
+    /* ==================== 语音开启浮层 ==================== */
+    .voice-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(4, 10, 20, 0.58);
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none; /* 不遮挡顶栏按钮，也不影响轮询 */
+        transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+
+    .voice-overlay.is-open {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .voice-card {
+        width: min(520px, 84vw);
+        padding: clamp(24px, 3vw, 40px);
+        border: 1px solid rgba(78, 161, 255, 0.32);
+        border-radius: 22px;
+        background: linear-gradient(180deg, rgba(20, 36, 62, 0.96), rgba(10, 20, 38, 0.98));
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(78, 161, 255, 0.12);
+        text-align: center;
+        pointer-events: auto;
+    }
+
+    .voice-icon {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 28px rgba(78, 161, 255, 0.5);
+        color: #0b1220;
+        font-size: 28px;
+        font-weight: 700;
+    }
+
+    .voice-title {
+        color: #f2f8ff;
+        font-size: clamp(22px, 1.8vw, 30px);
+        font-weight: 700;
+        letter-spacing: 0.05em;
+    }
+
+    .voice-desc {
+        margin-top: 8px;
+        color: #a9c0de;
+        font-size: clamp(14px, 1.1vw, 18px);
+        line-height: 1.6;
+    }
+
+    .voice-enable {
+        appearance: none;
+        -webkit-appearance: none;
+        margin-top: 20px;
+        padding: 14px 28px;
+        border: 0;
+        border-radius: 12px;
+        background: linear-gradient(180deg, #8fcaff, #4ea1ff);
+        box-shadow: 0 10px 30px rgba(78, 161, 255, 0.35);
+        color: #04101f;
+        font-size: clamp(18px, 1.5vw, 24px);
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+    }
+
+    .voice-enable:hover {
+        background: linear-gradient(180deg, #a5d5ff, #6fb6ff);
+    }
+
+    .voice-enable:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 3px;
+    }
+
+    .voice-tip {
+        margin-top: 14px;
+        color: #8199b8;
+        font-size: clamp(12px, 0.9vw, 14px);
+        line-height: 1.5;
+    }
+
+    /* ==================== 未授权面板 ==================== */
+    .auth-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background:
+            radial-gradient(900px 500px at 50% 30%, rgba(255, 93, 108, 0.08), transparent 65%),
+            linear-gradient(160deg, #0b1220 0%, #101a2e 100%);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+
+    .auth-overlay.is-open {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .auth-panel {
+        width: min(920px, 92vw);
+        padding: clamp(36px, 5vw, 72px) clamp(28px, 4vw, 64px);
+        border: 1px solid rgba(255, 93, 108, 0.30);
+        border-radius: 26px;
+        background: linear-gradient(180deg, rgba(31, 22, 38, 0.72), rgba(16, 17, 33, 0.82));
+        box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 80px rgba(255, 93, 108, 0.10);
+        text-align: center;
+    }
+
+    .auth-mark {
+        width: 84px;
+        height: 84px;
+        margin: 0 auto 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid rgba(255, 93, 108, 0.55);
+        border-radius: 50%;
+        background: rgba(255, 93, 108, 0.08);
+        color: var(--red);
+        font-size: 48px;
+        font-weight: 800;
+        line-height: 1;
+    }
+
+    .auth-title {
+        margin: 0;
+        color: #ffffff;
+        font-size: clamp(40px, 5vw, 76px);
+        font-weight: 800;
+        letter-spacing: 0.10em;
+        line-height: 1.2;
+    }
+
+    .auth-desc {
+        margin: 18px 0 0;
+        color: #c4d4ea;
+        font-size: clamp(18px, 1.6vw, 28px);
+        line-height: 1.6;
+        letter-spacing: 0.03em;
+    }
+
+    /* 未授权后页面保持静止：停止底部滚动动画 */
+    body.is-auth .ticker-track {
+        animation-play-state: paused;
+    }
+
+    /* ==================== 叫号闪烁高亮 ==================== */
+    .room-card.is-flash {
+        animation: cardFlash 1s ease-in-out 4; /* 约 4 秒后由脚本移除 class */
+    }
+
+    /* ==================== 动画 ==================== */
+    @keyframes tickerScroll {
+        from {
+            transform: translateX(0);
+        }
+        to {
+            transform: translateX(-50%);
+        }
+    }
+
+    @keyframes dotPulse {
+        0% {
+            box-shadow: 0 0 0 0 rgba(56, 217, 150, 0.55);
+        }
+        70% {
+            box-shadow: 0 0 0 8px rgba(56, 217, 150, 0);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(56, 217, 150, 0);
+        }
+    }
+
+    @keyframes cardFlash {
+        0%,
+        100% {
+            border-color: rgba(92, 139, 204, 0.24);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+        }
+        25% {
+            border-color: #8cc8ff;
+            box-shadow:
+                0 0 0 3px rgba(78, 161, 255, 0.35),
+                0 0 60px rgba(78, 161, 255, 0.50),
+                inset 0 0 40px rgba(78, 161, 255, 0.15);
+        }
+        50% {
+            border-color: rgba(78, 161, 255, 0.55);
+            box-shadow:
+                0 0 0 1px rgba(78, 161, 255, 0.25),
+                0 0 32px rgba(78, 161, 255, 0.35),
+                inset 0 0 20px rgba(78, 161, 255, 0.08);
+        }
+    }
+
+    /* ==================== 分辨率适配 ==================== */
+    /* 中等宽度电视/显示器：略减卡片最小宽度，避免出现 3 列挤 8 张卡 */
+    @media (max-width: 1400px) {
+        .room-grid {
+            grid-template-columns: repeat(auto-fit, minmax(285px, 1fr));
+        }
+    }
+
+    /* 4:3 或窄屏：允许更多列，保证卡片不被压成一条 */
+    @media (max-width: 1200px) {
+        .topbar {
+            gap: 10px;
+            padding: 10px 16px 6px;
+        }
+
+        .brand h1 {
+            font-size: 28px;
+        }
+
+        .top-right {
+            gap: 9px;
+        }
+
+        .clock {
+            font-size: 17px;
+        }
+
+        .status {
+            padding: 4px 10px;
+        }
+
+        .status-text {
+            font-size: 13px;
+        }
+
+        .btn {
+            padding: 6px 10px;
+            font-size: 13px;
+        }
+
+        .stage {
+            padding: 10px 16px 4px;
+        }
+
+        .room-grid {
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 18px;
+        }
+
+        .room-card {
+            padding: 10px;
+        }
+
+        .office {
+            font-size: 22px;
+        }
+
+        .doctor {
+            font-size: 16px;
+        }
+
+        .patient {
+            font-size: 24px;
+        }
+
+        .visit-line {
+            font-size: 14px;
+        }
+
+        .badge {
+            padding: 3px 10px;
+            font-size: 13px;
+        }
+
+        .ticket {
+            font-size: clamp(56px, 8vw, 110px);
+        }
+
+        .ticket.is-idle {
+            font-size: clamp(30px, 4.5vw, 64px);
+        }
+
+        .ticker-bar {
+            height: 54px;
+            margin-bottom: 10px;
+        }
+
+        .ticker-label {
+            font-size: 12px;
+        }
+
+        .ticker-item {
+            font-size: 14px;
+        }
+    }
+
+    /* 1080p/4K 电视上按房间数做均衡分列，避免 8 间房出现 5+3 或一排超窄长条 */
+    @media (min-width: 1500px) {
+        .room-grid[data-count="6"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .room-grid[data-count="7"],
+        .room-grid[data-count="8"] {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .room-grid[data-count="11"],
+        .room-grid[data-count="12"],
+        .room-grid[data-count="16"] {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    /* 4:3 / 窄屏下按房间数均衡分列，避免 4 间房被拉成又窄又高的长条 */
+    @media (max-width: 1200px) {
+        .room-grid[data-count="4"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .room-grid[data-count="5"],
+        .room-grid[data-count="6"],
+        .room-grid[data-count="9"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .room-grid[data-count="7"],
+        .room-grid[data-count="8"],
+        .room-grid[data-count="11"],
+        .room-grid[data-count="12"],
+        .room-grid[data-count="16"] {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    /* 720p / 4:3 等高度较小的屏幕：压缩顶部、卡片与底部高度 */
+    @media (max-height: 820px) {
+        .topbar {
+            padding-top: 10px;
+            padding-bottom: 6px;
+        }
+
+        .room-card {
+            padding: 10px 14px;
+        }
+
+        .ticket {
+            font-size: clamp(48px, 7vw, 132px);
+        }
+
+        .ticket.is-idle {
+            font-size: clamp(28px, 3.6vw, 68px);
+        }
+
+        .patient {
+            font-size: clamp(20px, 1.8vw, 28px);
+        }
+
+        .visit-line {
+            font-size: clamp(12px, 0.95vw, 17px);
+        }
+
+        .badge {
+            padding: 3px 10px;
+            font-size: clamp(12px, 0.85vw, 16px);
+        }
+
+        .ticker-bar {
+            height: 54px;
+            margin-bottom: 10px;
+        }
+    }
+</style>
+</head>
+<body>
+<!-- 顶部：诊所名称、连接状态、语音/全屏按钮、实时时钟 -->
+<header class="topbar">
+    <div class="brand">
+        <h1 id="clinicName">叫号大屏</h1>
+    </div>
+    <div class="top-right">
+        <div id="connStatus" class="status is-pending" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText" class="status-text">正在连接…</span>
+        </div>
+        <button id="voiceBtn" class="btn" type="button" aria-pressed="false">语音关</button>
+        <button id="fsBtn" class="btn" type="button">全屏</button>
+        <div id="clock" class="clock" aria-label="当前时间">----</div>
+    </div>
+</header>
+
+<!-- 中部：诊室卡片网格 / 空态 -->
+<main class="stage">
+    <section id="grid" class="room-grid" aria-label="诊室叫号" hidden></section>
+    <div id="emptyState" class="empty-state">正在连接叫号服务…</div>
+</main>
+
+<!-- 底部：最近叫号滚动条 -->
+<footer id="tickerBar" class="ticker-bar" hidden>
+    <div class="ticker-label">最近叫号</div>
+    <div id="tickerViewport" class="ticker-viewport" aria-label="最近叫号记录">
+        <div id="tickerTrack" class="ticker-track"></div>
+    </div>
+</footer>
+
+<!-- 候诊区登记二维码：患者微信扫码自助登记，当天登记自动排号 -->
+<aside id="registerQr" class="register-qr" hidden>
+    <div id="registerQrBox" class="register-qr-box"></div>
+    <div class="register-qr-title">微信扫码登记</div>
+    <div class="register-qr-sub">当天登记自动排号</div>
+</aside>
+
+<!-- 首次进入时用于解锁语音播报的浮层；不拦截轮询 -->
+<div id="voiceOverlay" class="voice-overlay" aria-hidden="true">
+    <div class="voice-card" role="dialog" aria-label="开启语音播报">
+        <div class="voice-icon" aria-hidden="true">声</div>
+        <div class="voice-title">语音叫号</div>
+        <div class="voice-desc">开启后自动播报患者姓名与诊室</div>
+        <button id="enableVoiceBtn" class="voice-enable" type="button">点击开启语音播报</button>
+        <div class="voice-tip">不影响叫号显示，可随时在右上角关闭</div>
+    </div>
+</div>
+
+<!-- 令牌无效或被撤销时显示 -->
+<div id="authOverlay" class="auth-overlay" aria-hidden="true">
+    <div class="auth-panel" role="alertdialog" aria-modal="true" aria-labelledby="authTitle" aria-describedby="authDesc">
+        <div class="auth-mark" aria-hidden="true">!</div>
+        <h2 id="authTitle" class="auth-title">大屏未授权</h2>
+        <p id="authDesc" class="auth-desc">请联系管理员在「叫号台」重新生成大屏链接</p>
+    </div>
+</div>
+
+<script src="../lib/qrcode.min.js"></script>
+<script>
+(function () {
+    'use strict';
+
+    /* ==================== 常量 ==================== */
+    // 与需求完全一致的 API 基地址推导：/static/queue/board.html -> /api
+    var API_BASE = location.pathname.replace(/\/static\/.*$/, '') + '/api';
+    var POLL_INTERVAL = 3000;          // 正常轮询间隔 3 秒
+    var REQUEST_TIMEOUT = 8000;        // 单次请求超时 8 秒
+    var BACKOFF_DELAYS = [3000, 6000, 12000, 30000]; // 断网退避
+    var VOICE_FLAG_KEY = 'queueBoardVoice';
+    var MAX_TICKER_ITEMS = 12;
+    var FLASH_DURATION = 4000;         // 叫号高亮约 4 秒
+
+    /* ==================== DOM 引用 ==================== */
+    var clinicNameEl = document.getElementById('clinicName');
+    var clockEl = document.getElementById('clock');
+    var connStatusEl = document.getElementById('connStatus');
+    var statusTextEl = document.getElementById('statusText');
+    var voiceBtn = document.getElementById('voiceBtn');
+    var fsBtn = document.getElementById('fsBtn');
+    var gridEl = document.getElementById('grid');
+    var emptyStateEl = document.getElementById('emptyState');
+    var tickerBarEl = document.getElementById('tickerBar');
+    var registerQrEl = document.getElementById('registerQr');
+    var registerQrBoxEl = document.getElementById('registerQrBox');
+    var tickerViewportEl = document.getElementById('tickerViewport');
+    var tickerTrackEl = document.getElementById('tickerTrack');
+    var voiceOverlayEl = document.getElementById('voiceOverlay');
+    var enableVoiceBtn = document.getElementById('enableVoiceBtn');
+    var authOverlayEl = document.getElementById('authOverlay');
+
+    /* ==================== URL 参数 ==================== */
+    var token = getQueryParam('token');
+    var companyId = getQueryParam('c');
+    var urlVoiceOff = getQueryParam('voice') === '0';
+
+    /* ==================== 运行状态 ==================== */
+    var stopped = false;               // 403 或缺少令牌后彻底停止
+    var authShown = false;
+    var pollTimer = null;
+    var clockTimer = null;
+    var abortController = null;
+    var failureCount = 0;
+    var hasData = false;
+    var lastRoomsCount = 0;
+    var lastRooms = [];
+    var callKeys = Object.create(null);       // 房间 -> 当前叫号 key
+    var callStateInitialized = false;         // 首次成功轮询只初始化，不播报
+    var cardMap = Object.create(null);        // 房间标识 -> 卡片节点引用
+    var lastTickerSignature = '';
+    var resizeTimer = null;
+    var fitRaf = null;
+
+    /* ==================== 语音状态 ==================== */
+    var speechSupported = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    var cachedVoices = [];
+    var voiceEnabled = false;
+    var voiceUserToggled = false;      // 本次页面生命周期内用户是否手动操作过
+
+    /* ==================== 通用工具 ==================== */
+    function getQueryParam(name) {
+        var search = location.search || '';
+        if (search.charAt(0) === '?') search = search.slice(1);
+        if (!search) return '';
+        var pairs = search.split('&');
+        for (var i = 0; i < pairs.length; i++) {
+            var pair = pairs[i];
+            if (!pair) continue;
+            var eq = pair.indexOf('=');
+            var key = eq >= 0 ? pair.slice(0, eq) : pair;
+            var value = eq >= 0 ? pair.slice(eq + 1) : '';
+            key = key.replace(/\+/g, ' ');
+            value = value.replace(/\+/g, ' ');
+            try {
+                key = decodeURIComponent(key);
+            } catch (e1) {}
+            try {
+                value = decodeURIComponent(value);
+            } catch (e2) {}
+            if (key === name) return value;
+        }
+        return '';
+    }
+
+    function toText(value) {
+        if (value === null || value === undefined) return '';
+        return String(value);
+    }
+
+    function pad2(value) {
+        var n = parseInt(value, 10);
+        if (isNaN(n)) n = 0;
+        return n < 10 ? '0' + n : '' + n;
+    }
+
+    function formatDateTime(date) {
+        return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate()) +
+            ' ' + pad2(date.getHours()) + ':' + pad2(date.getMinutes()) + ':' + pad2(date.getSeconds());
+    }
+
+    function formatHm(value) {
+        var text = toText(value);
+        var match = text.match(/(\d{1,2}):(\d{2})/);
+        if (!match) return text;
+        return pad2(match[1]) + ':' + match[2];
+    }
+
+    // 兼容 "yyyy-MM-dd HH:mm:ss"、"HH:mm:ss" 和 ISO 时间，供最近叫号排序
+    function calledAtValue(value) {
+        var text = toText(value).replace(/^\s+|\s+$/g, '');
+        if (!text) return -Infinity;
+        var match = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+        if (match) {
+            var d1 = new Date(
+                parseInt(match[1], 10),
+                parseInt(match[2], 10) - 1,
+                parseInt(match[3], 10),
+                parseInt(match[4], 10),
+                parseInt(match[5], 10),
+                parseInt(match[6] || '0', 10)
+            );
+            var t1 = d1.getTime();
+            return isNaN(t1) ? -Infinity : t1;
+        }
+        match = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+        if (match) {
+            var d2 = new Date();
+            d2.setHours(parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3] || '0', 10), 0);
+            return d2.getTime();
+        }
+        var t2 = Date.parse(text);
+        return isNaN(t2) ? -Infinity : t2;
+    }
+
+    function readVoiceFlag() {
+        try {
+            return window.localStorage.getItem(VOICE_FLAG_KEY);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeVoiceFlag(value) {
+        try {
+            window.localStorage.setItem(VOICE_FLAG_KEY, value);
+        } catch (e) {}
+    }
+
+    /* ==================== 时钟 ==================== */
+    function tickClock() {
+        clockEl.textContent = formatDateTime(new Date());
+    }
+
+    function startClock() {
+        tickClock();
+        if (clockTimer) window.clearInterval(clockTimer);
+        clockTimer = window.setInterval(tickClock, 1000);
+    }
+
+    function stopClock() {
+        if (clockTimer) {
+            window.clearInterval(clockTimer);
+            clockTimer = null;
+        }
+    }
+
+    /* ==================== 连接状态 ==================== */
+    function setStatus(mode, text) {
+        connStatusEl.className = 'status is-' + mode;
+        statusTextEl.textContent = text;
+    }
+
+    /* ==================== 全屏 ==================== */
+    function isFullscreen() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+    }
+
+    function updateFullscreenUi() {
+        fsBtn.textContent = isFullscreen() ? '退出全屏' : '全屏';
+    }
+
+    function toggleFullscreen() {
+        var root = document.documentElement;
+        try {
+            if (!isFullscreen()) {
+                var request = root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen;
+                if (!request) return;
+                var result = request.call(root);
+                if (result && typeof result.then === 'function') {
+                    result.catch(function () {});
+                }
+            } else {
+                var exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+                if (!exit) return;
+                var result2 = exit.call(document);
+                if (result2 && typeof result2.then === 'function') {
+                    result2.catch(function () {});
+                }
+            }
+        } catch (e) {}
+    }
+
+    function initFullscreen() {
+        var root = document.documentElement;
+        var supported = !!(root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen);
+        if (!supported) {
+            fsBtn.hidden = true;
+            return;
+        }
+        fsBtn.addEventListener('click', toggleFullscreen);
+        document.addEventListener('fullscreenchange', updateFullscreenUi);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenUi);
+        updateFullscreenUi();
+    }
+
+    /* ==================== 语音播报 ==================== */
+    function refreshVoices() {
+        try {
+            cachedVoices = window.speechSynthesis.getVoices() || [];
+        } catch (e) {
+            cachedVoices = [];
+        }
+    }
+
+    function pickZhVoice() {
+        if (!cachedVoices.length) refreshVoices();
+        var i;
+        var voice;
+        var lang;
+        // 最优先标准 zh-CN
+        for (i = 0; i < cachedVoices.length; i++) {
+            voice = cachedVoices[i];
+            lang = toText(voice.lang).toLowerCase().replace(/_/g, '-');
+            if (lang === 'zh-cn' || lang === 'zh-hans-cn') return voice;
+        }
+        for (i = 0; i < cachedVoices.length; i++) {
+            voice = cachedVoices[i];
+            lang = toText(voice.lang).toLowerCase().replace(/_/g, '-');
+            if (lang.indexOf('zh-cn') === 0) return voice;
+        }
+        // 次选简体中文，避开港澳台口音
+        for (i = 0; i < cachedVoices.length; i++) {
+            voice = cachedVoices[i];
+            lang = toText(voice.lang).toLowerCase().replace(/_/g, '-');
+            if (lang.indexOf('zh') === 0 && lang.indexOf('tw') === -1 && lang.indexOf('hk') === -1) return voice;
+        }
+        for (i = 0; i < cachedVoices.length; i++) {
+            voice = cachedVoices[i];
+            lang = toText(voice.lang).toLowerCase().replace(/_/g, '-');
+            if (lang.indexOf('zh') === 0) return voice;
+        }
+        return null;
+    }
+
+    function updateVoiceUi() {
+        if (!speechSupported) {
+            voiceBtn.hidden = true;
+            return;
+        }
+        voiceBtn.hidden = false;
+        voiceBtn.textContent = voiceEnabled ? '语音开' : '语音关';
+        voiceBtn.title = voiceEnabled ? '点击关闭语音播报' : '点击开启语音播报';
+        voiceBtn.setAttribute('aria-pressed', voiceEnabled ? 'true' : 'false');
+        if (voiceEnabled) {
+            voiceBtn.classList.add('is-on');
+        } else {
+            voiceBtn.classList.remove('is-on');
+        }
+    }
+
+    function showVoiceOverlay() {
+        if (!speechSupported || authShown) return;
+        voiceOverlayEl.classList.add('is-open');
+        voiceOverlayEl.setAttribute('aria-hidden', 'false');
+    }
+
+    function hideVoiceOverlay() {
+        voiceOverlayEl.classList.remove('is-open');
+        voiceOverlayEl.setAttribute('aria-hidden', 'true');
+    }
+
+    function maybeShowVoiceOverlay() {
+        if (!speechSupported || authShown) return;
+        // 已明确开启过语音的用户不再重复提示
+        if (readVoiceFlag() === '1') return;
+        if (voiceEnabled) return;
+        showVoiceOverlay();
+    }
+
+    function enableVoice() {
+        if (!speechSupported) return;
+        voiceEnabled = true;
+        voiceUserToggled = true;
+        writeVoiceFlag('1');
+        try {
+            if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        } catch (e) {}
+        hideVoiceOverlay();
+        updateVoiceUi();
+    }
+
+    function onVoiceBtnClick() {
+        if (!speechSupported) return;
+        if (voiceEnabled) {
+            voiceEnabled = false;
+            voiceUserToggled = true;
+            writeVoiceFlag('0');
+            try {
+                window.speechSynthesis.cancel();
+            } catch (e) {}
+            updateVoiceUi();
+        } else {
+            enableVoice();
+        }
+    }
+
+    function initVoice() {
+        if (!speechSupported) {
+            voiceBtn.hidden = true;
+            hideVoiceOverlay();
+            return;
+        }
+        voiceEnabled = readVoiceFlag() === '1';
+        // URL 明确 voice=0 时，即使本地记录为开启，本次也静音；右上角按钮仍可手动开启
+        if (urlVoiceOff) voiceEnabled = false;
+        updateVoiceUi();
+        refreshVoices();
+        try {
+            window.speechSynthesis.onvoiceschanged = refreshVoices;
+        } catch (e) {}
+        voiceBtn.addEventListener('click', onVoiceBtnClick);
+        enableVoiceBtn.addEventListener('click', enableVoice);
+    }
+
+    // 服务端 data.voice === false 时只影响自动播报；用户仍有权手动开启
+    function applyServerVoiceFlag(data) {
+        if (!speechSupported) return;
+        if (data && data.voice === false && !voiceUserToggled && voiceEnabled) {
+            voiceEnabled = false;
+            try {
+                window.speechSynthesis.cancel();
+            } catch (e) {}
+            updateVoiceUi();
+        }
+    }
+
+    function speakText(text) {
+        if (!speechSupported || !voiceEnabled || !text) return;
+        try {
+            var utterance = new window.SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-CN';
+            utterance.rate = 0.95;
+            utterance.volume = 1;
+            var voice = pickZhVoice();
+            if (voice) utterance.voice = voice;
+            window.speechSynthesis.speak(utterance);
+        } catch (e) {}
+    }
+
+    function announceCall(room) {
+        if (!speechSupported || !voiceEnabled || !room || !room.current) return;
+        var text = '请 ' + toText(room.current.ticketNo) + ' 号 ' +
+            toText(room.current.patientName) + ' 到 ' + room.officeName + ' 就诊';
+        speakText(text);
+        // 同一内容播报两次，中间约 1.2 秒
+        window.setTimeout(function () {
+            if (voiceEnabled) speakText(text);
+        }, 1200);
+    }
+
+    function speakAnnouncements(rooms) {
+        if (!speechSupported || !voiceEnabled) return;
+        for (var i = 0; i < rooms.length; i++) {
+            announceCall(rooms[i]);
+        }
+    }
+
+    /* ==================== 数据规范化 ==================== */
+    function normalizeWaiting(value) {
+        if (value === null || value === undefined || value === '') return '0';
+        if (typeof value === 'number' && !isFinite(value)) return '0';
+        return toText(value);
+    }
+
+    function normalizeRooms(rawRooms) {
+        var rooms = [];
+        for (var i = 0; i < rawRooms.length; i++) {
+            var raw = rawRooms[i];
+            if (!raw || typeof raw !== 'object') continue;
+
+            var current = null;
+            if (raw.current && typeof raw.current === 'object') {
+                current = {
+                    ticketNo: toText(raw.current.ticketNo),
+                    patientName: toText(raw.current.patientName),
+                    calledAt: toText(raw.current.calledAt)
+                };
+            }
+
+            var recent = [];
+            if (Array.isArray(raw.recent)) {
+                for (var j = 0; j < raw.recent.length; j++) {
+                    var item = raw.recent[j];
+                    if (!item || typeof item !== 'object') continue;
+                    recent.push({
+                        ticketNo: toText(item.ticketNo),
+                        patientName: toText(item.patientName),
+                        calledAt: toText(item.calledAt)
+                    });
+                }
+            }
+
+            var waitingNoList = [];
+            if (Array.isArray(raw.waitingNos)) {
+                for (var k = 0; k < raw.waitingNos.length; k++) {
+                    waitingNoList.push(toText(raw.waitingNos[k]));
+                }
+            }
+
+            var officeName = toText(raw.officeName);
+            var waiting = normalizeWaiting(raw.waiting);
+            var state = toText(raw.state);
+            if (state !== 'calling' && state !== 'waiting' && state !== 'idle') {
+                // 兼容旧接口：根据当前号与候诊人数推断
+                state = current ? 'calling' : (waiting !== '0' ? 'waiting' : 'idle');
+            }
+            var currentKey = current
+                ? (current.calledAt + '|' + current.ticketNo + '|' + officeName)
+                : '';
+
+            rooms.push({
+                doctorId: toText(raw.doctorId),
+                doctorName: toText(raw.doctorName),
+                officeName: officeName,
+                state: state,
+                waiting: waiting,
+                waitingNos: waitingNoList,
+                current: current,
+                recent: recent,
+                roomId: '',
+                callKey: currentKey
+            });
+        }
+        return rooms;
+    }
+
+    function roomIdentity(room, index) {
+        if (room.doctorId) return 'id:' + room.doctorId;
+        if (room.officeName || room.doctorName) return 'nm:' + room.officeName + '|' + room.doctorName;
+        return 'idx:' + index;
+    }
+
+    /* ==================== 诊室卡片渲染 ==================== */
+    function createCard() {
+        var el = document.createElement('article');
+        el.className = 'room-card';
+
+        var head = document.createElement('div');
+        head.className = 'card-head';
+        var office = document.createElement('div');
+        office.className = 'office';
+        var doctor = document.createElement('div');
+        doctor.className = 'doctor';
+        head.appendChild(office);
+        head.appendChild(doctor);
+
+        var main = document.createElement('div');
+        main.className = 'card-main';
+
+        var wrap = document.createElement('div');
+        wrap.className = 'ticket-wrap';
+        var ticket = document.createElement('div');
+        ticket.className = 'ticket';
+        wrap.appendChild(ticket);
+
+        var foot = document.createElement('div');
+        foot.className = 'card-foot';
+        var patient = document.createElement('div');
+        patient.className = 'patient';
+        var line = document.createElement('div');
+        line.className = 'visit-line';
+        var badge = document.createElement('div');
+        badge.className = 'badge';
+        var nos = document.createElement('div');
+        nos.className = 'waiting-nos';
+        foot.appendChild(patient);
+        foot.appendChild(line);
+        foot.appendChild(badge);
+        foot.appendChild(nos);
+
+        main.appendChild(wrap);
+        main.appendChild(foot);
+        el.appendChild(head);
+        el.appendChild(main);
+
+        return {
+            el: el,
+            office: office,
+            doctor: doctor,
+            ticket: ticket,
+            patient: patient,
+            line: line,
+            badge: badge,
+            nos: nos,
+            flashTimer: null
+        };
+    }
+
+    function updateCard(entry, room) {
+        var current = room.current;
+        var office = room.officeName || '诊室';
+        // 三态：calling 叫号中 / waiting 候诊中 / idle 暂无待叫号（医生空叫后清屏）
+        var state = room.state;
+        if (state !== 'calling' && state !== 'waiting' && state !== 'idle') {
+            state = current ? 'calling' : (room.waiting !== '0' ? 'waiting' : 'idle');
+        }
+
+        entry.office.textContent = office;
+        entry.doctor.textContent = room.doctorName || '';
+        entry.doctor.hidden = !room.doctorName;
+        entry.el.classList.toggle('is-idle', state === 'idle');
+
+        var ticketText;
+        if (current) {
+            ticketText = current.ticketNo || '—';
+            entry.patient.textContent = current.patientName || '';
+            entry.line.textContent = '请到 ' + office + ' 就诊';
+            entry.patient.hidden = false;
+            entry.line.hidden = false;
+        } else if (state === 'waiting') {
+            ticketText = '等待叫号';
+            entry.patient.textContent = '';
+            entry.patient.hidden = true;
+            entry.line.textContent = '请留意大屏幕叫号';
+            entry.line.hidden = false;
+        } else {
+            // 医生叫号时已无人：清空当前就诊人，提示暂无待叫号
+            ticketText = '暂无待叫号';
+            entry.patient.textContent = '';
+            entry.patient.hidden = true;
+            entry.line.textContent = '';
+            entry.line.hidden = true;
+        }
+
+        // 每次都清掉内联字号，由 CSS 和 fitTickets 重新计算，避免旧尺寸残留
+        entry.ticket.style.fontSize = '';
+        if (entry.ticket.textContent !== ticketText) {
+            entry.ticket.textContent = ticketText;
+        }
+
+        entry.ticket.classList.remove('is-idle', 'is-long', 'is-xlong');
+        if (!current) {
+            entry.ticket.classList.add('is-idle');
+        } else {
+            if (ticketText.length >= 6) {
+                entry.ticket.classList.add('is-xlong');
+            } else if (ticketText.length >= 4) {
+                entry.ticket.classList.add('is-long');
+            }
+        }
+
+        // 任务要求每张卡都保留“等待 N 人”徽标（含 0 人）
+        entry.badge.textContent = '等待 ' + room.waiting + ' 人';
+        entry.badge.hidden = false;
+
+        // 新版接口可能附带候诊号码；有则展示，无则不占位
+        if (room.waitingNos && room.waitingNos.length) {
+            entry.nos.textContent = '候诊：' + room.waitingNos.join('  ');
+            entry.nos.hidden = false;
+        } else {
+            entry.nos.textContent = '';
+            entry.nos.hidden = true;
+        }
+    }
+
+    function flashCard(entry) {
+        if (entry.flashTimer) {
+            window.clearTimeout(entry.flashTimer);
+            entry.flashTimer = null;
+        }
+        entry.el.classList.remove('is-flash');
+        // 强制重排，使连续两次叫号也能重新播放高亮动画
+        void entry.el.offsetWidth;
+        entry.el.classList.add('is-flash');
+        entry.flashTimer = window.setTimeout(function () {
+            entry.el.classList.remove('is-flash');
+            entry.flashTimer = null;
+        }, FLASH_DURATION);
+    }
+
+    function renderRooms(rooms) {
+        var announcements = [];
+        var firstInit = !callStateInitialized;
+        var used = Object.create(null);
+        var i;
+
+        // 先为每个诊室生成稳定标识；重复标识追加序号，避免互相覆盖
+        for (i = 0; i < rooms.length; i++) {
+            var baseId = roomIdentity(rooms[i], i);
+            var id = baseId;
+            var suffix = 1;
+            while (used[id]) {
+                id = baseId + '#' + suffix;
+                suffix++;
+            }
+            used[id] = true;
+            rooms[i].roomId = id;
+        }
+
+        // 删除已下线的卡片与定时器
+        var existingIds = Object.keys(cardMap);
+        for (i = 0; i < existingIds.length; i++) {
+            var oldId = existingIds[i];
+            if (!used[oldId]) {
+                var oldEntry = cardMap[oldId];
+                if (oldEntry.flashTimer) window.clearTimeout(oldEntry.flashTimer);
+                if (oldEntry.el.parentNode) oldEntry.el.parentNode.removeChild(oldEntry.el);
+                delete cardMap[oldId];
+            }
+        }
+
+        if (rooms.length) {
+            gridEl.hidden = false;
+            emptyStateEl.hidden = true;
+        } else {
+            gridEl.hidden = true;
+            emptyStateEl.hidden = false;
+            emptyStateEl.textContent = '今日暂无叫号';
+        }
+        gridEl.setAttribute('data-count', String(rooms.length));
+
+        for (i = 0; i < rooms.length; i++) {
+            var room = rooms[i];
+            var roomId = room.roomId;
+            var entry = cardMap[roomId];
+            if (!entry) {
+                entry = createCard();
+                cardMap[roomId] = entry;
+            }
+            updateCard(entry, room);
+
+            // 保持 DOM 顺序与接口返回顺序一致
+            var desired = gridEl.children[i];
+            if (desired !== entry.el) {
+                gridEl.insertBefore(entry.el, desired || null);
+            }
+
+            // 叫号 key 变化检测：首次成功轮询只建立映射，不播报也不闪烁
+            var previousKey = callKeys[roomId];
+            var hadPrevious = Object.prototype.hasOwnProperty.call(callKeys, roomId);
+            callKeys[roomId] = room.callKey;
+            if (!firstInit && hadPrevious && room.callKey && room.callKey !== previousKey) {
+                flashCard(entry);
+                announcements.push(room);
+            }
+        }
+
+        // 清理已消失诊室的叫号映射
+        var knownIds = Object.keys(callKeys);
+        for (i = 0; i < knownIds.length; i++) {
+            if (!used[knownIds[i]]) delete callKeys[knownIds[i]];
+        }
+
+        callStateInitialized = true;
+        return announcements;
+    }
+
+    /* ==================== 字号自适应 ==================== */
+    function updateDensity(count) {
+        gridEl.classList.remove('is-many', 'is-dense', 'is-xdense');
+        if (!count) return;
+
+        var cols = 1;
+        try {
+            var template = window.getComputedStyle(gridEl).gridTemplateColumns;
+            if (template && template !== 'none') {
+                var parts = template.split(/\s+/);
+                var n = 0;
+                for (var i = 0; i < parts.length; i++) {
+                    if (parts[i]) n++;
+                }
+                if (n > 0) cols = n;
+            }
+        } catch (e) {}
+
+        var rows = Math.ceil(count / cols);
+        var many = count > 8 || rows >= 3;
+        var dense = count > 12 || rows >= 3;
+        var xdense = count > 16 || rows >= 4;
+
+        if (many) gridEl.classList.add('is-many');
+        if (dense) gridEl.classList.add('is-dense');
+        if (xdense) gridEl.classList.add('is-xdense');
+    }
+
+    function fitTickets() {
+        if (gridEl.hidden) return;
+        var tickets = gridEl.querySelectorAll('.ticket');
+        if (!tickets.length) return;
+        var i;
+        var ticket;
+        var card;
+
+        // 先统一恢复 CSS 计算字号，避免上一次内联值干扰测量
+        for (i = 0; i < tickets.length; i++) {
+            tickets[i].style.fontSize = '';
+        }
+        void gridEl.offsetWidth;
+
+        for (i = 0; i < tickets.length; i++) {
+            ticket = tickets[i];
+            card = ticket.closest ? ticket.closest('.room-card') : null;
+            if (!card) continue;
+            var text = ticket.textContent || '';
+            if (!text) continue;
+            var cardStyle = window.getComputedStyle(card);
+            var padLeft = parseFloat(cardStyle.paddingLeft) || 0;
+            var padRight = parseFloat(cardStyle.paddingRight) || 0;
+            var avail = card.clientWidth - padLeft - padRight - 6;
+            if (avail <= 0) continue;
+            var width = ticket.scrollWidth;
+            var size = parseFloat(window.getComputedStyle(ticket).fontSize);
+            if (width > avail && size > 0) {
+                var next = Math.floor(size * avail / width * 0.97);
+                if (next < 30) next = 30;
+                ticket.style.fontSize = next + 'px';
+            }
+        }
+    }
+
+    function fitTicketsSoon() {
+        if (fitRaf) return;
+        if (window.requestAnimationFrame) {
+            fitRaf = window.requestAnimationFrame(function () {
+                fitRaf = null;
+                fitTickets();
+            });
+        } else {
+            fitRaf = window.setTimeout(function () {
+                fitRaf = null;
+                fitTickets();
+            }, 30);
+        }
+    }
+
+    /* ==================== 底部最近叫号 ==================== */
+    function collectRecent(rooms) {
+        var items = [];
+        for (var i = 0; i < rooms.length; i++) {
+            var room = rooms[i];
+            for (var j = 0; j < room.recent.length; j++) {
+                var item = room.recent[j];
+                if (!item.ticketNo && !item.patientName && !item.calledAt) continue;
+                items.push({
+                    ticketNo: item.ticketNo,
+                    patientName: item.patientName,
+                    officeName: room.officeName,
+                    calledAt: item.calledAt,
+                    sortValue: calledAtValue(item.calledAt)
+                });
+            }
+        }
+        items.sort(function (a, b) {
+            if (a.sortValue === b.sortValue) return 0;
+            return a.sortValue < b.sortValue ? 1 : -1;
+        });
+        // 同一诊室同一号码同一时间只保留一条，避免重复叫号（重呼）把最近叫号刷满
+        var seen = Object.create(null);
+        var unique = [];
+        for (var k = 0; k < items.length; k++) {
+            var key = items[k].officeName + '|' + items[k].ticketNo + '|' +
+                items[k].calledAt + '|' + items[k].patientName;
+            if (seen[key]) continue;
+            seen[key] = 1;
+            unique.push(items[k]);
+        }
+        return unique.slice(0, MAX_TICKER_ITEMS);
+    }
+
+    function buildTickerItem(item) {
+        var el = document.createElement('span');
+        el.className = 'ticker-item';
+
+        var parts = [
+            { text: item.ticketNo, cls: 'ticker-ticket' },
+            { text: item.patientName, cls: 'ticker-name' },
+            { text: item.officeName, cls: 'ticker-office' },
+            { text: formatHm(item.calledAt), cls: 'ticker-time' }
+        ];
+        var labels = [];
+
+        for (var i = 0; i < parts.length; i++) {
+            var part = parts[i];
+            if (!part.text) continue;
+            var span = document.createElement('span');
+            span.className = part.cls;
+            span.textContent = part.text;
+            el.appendChild(span);
+            labels.push(part.text);
+        }
+
+        if (labels.length) el.setAttribute('aria-label', labels.join(' '));
+        return el;
+    }
+
+    function renderTicker(rooms, force) {
+        var items = collectRecent(rooms);
+
+        if (!items.length) {
+            lastTickerSignature = '';
+            tickerBarEl.hidden = true;
+            tickerTrackEl.textContent = '';
+            tickerTrackEl.style.animation = '';
+            return;
+        }
+
+        var sigParts = [];
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            sigParts.push(it.ticketNo + '|' + it.patientName + '|' + it.officeName + '|' + it.calledAt);
+        }
+        var signature = sigParts.join('\u0001');
+        if (!force && signature === lastTickerSignature && !tickerBarEl.hidden) return;
+        lastTickerSignature = signature;
+
+        tickerBarEl.hidden = false;
+        tickerTrackEl.style.animation = 'none';
+        tickerTrackEl.textContent = '';
+
+        var group = document.createElement('div');
+        group.className = 'ticker-group';
+        for (var k = 0; k < items.length; k++) {
+            group.appendChild(buildTickerItem(items[k]));
+        }
+        tickerTrackEl.appendChild(group);
+
+        var viewportWidth = tickerViewportEl.clientWidth || window.innerWidth || 1920;
+        var groupWidth = group.getBoundingClientRect().width;
+
+        // 条目不足一屏：静态展示一份，避免同一号码重复多份
+        if (groupWidth <= viewportWidth) {
+            tickerTrackEl.style.animation = 'none';
+            return;
+        }
+
+        // 超过一屏：复制一整组放在后面，translateX(-50%) 时首尾无缝衔接
+        var clone = group.cloneNode(true);
+        clone.setAttribute('aria-hidden', 'true');
+        tickerTrackEl.appendChild(clone);
+
+        var duration = groupWidth / 65;
+        if (duration < 20) duration = 20;
+        if (duration > 120) duration = 120;
+
+        // 重启动画
+        void tickerTrackEl.offsetWidth;
+        tickerTrackEl.style.animation = '';
+        tickerTrackEl.style.animationDuration = duration.toFixed(1) + 's';
+    }
+
+    /* ==================== 未授权 ==================== */
+    function showAuthPanel() {
+        if (authShown) return;
+        authShown = true;
+        stopped = true;
+
+        if (pollTimer) {
+            window.clearTimeout(pollTimer);
+            pollTimer = null;
+        }
+        if (abortController) {
+            try {
+                abortController.abort();
+            } catch (e) {}
+            abortController = null;
+        }
+        if (resizeTimer) {
+            window.clearTimeout(resizeTimer);
+            resizeTimer = null;
+        }
+
+        // 未授权后保持页面静止：停时钟、停播报、暂停滚动、停止高亮动画
+        stopClock();
+        var cardIds = Object.keys(cardMap);
+        for (var ci = 0; ci < cardIds.length; ci++) {
+            var cardEntry = cardMap[cardIds[ci]];
+            if (cardEntry.flashTimer) {
+                window.clearTimeout(cardEntry.flashTimer);
+                cardEntry.flashTimer = null;
+            }
+            cardEntry.el.classList.remove('is-flash');
+        }
+        hideVoiceOverlay();
+        if (speechSupported) {
+            voiceEnabled = false;
+            try {
+                window.speechSynthesis.cancel();
+            } catch (e) {}
+            updateVoiceUi();
+        }
+
+        setStatus('auth', '未授权');
+        authOverlayEl.classList.add('is-open');
+        authOverlayEl.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('is-auth');
+        document.title = '大屏未授权';
+    }
+
+    /* ==================== 登记二维码 ==================== */
+    var lastRegisterPath = '';
+
+    function renderRegisterQr(registerPath) {
+        var path = toText(registerPath);
+        if (!path || !registerQrEl || !registerQrBoxEl) {
+            return;
+        }
+        if (path === lastRegisterPath && registerQrBoxEl.firstChild) {
+            registerQrEl.hidden = false;
+            return;
+        }
+        if (!window.QRCode) {
+            return;
+        }
+        lastRegisterPath = path;
+        var url = path.indexOf('http') === 0 ? path : location.origin + path;
+        registerQrBoxEl.innerHTML = '';
+        new QRCode(registerQrBoxEl, {
+            text: url,
+            width: 192,
+            height: 192,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+        });
+        registerQrEl.hidden = false;
+        document.body.classList.add('has-register-qr');
+    }
+
+    /* ==================== 应用一次成功数据 ==================== */
+    function applyData(data) {
+        hasData = true;
+
+        var clinic = toText(data.clinicName).replace(/^\s+|\s+$/g, '');
+        if (clinic) {
+            clinicNameEl.textContent = clinic;
+            clinicNameEl.setAttribute('title', clinic);
+            document.title = clinic + ' · 叫号大屏';
+        }
+
+        applyServerVoiceFlag(data);
+        renderRegisterQr(data.registerPath);
+
+        var rooms = normalizeRooms(data.rooms);
+        lastRooms = rooms;
+        lastRoomsCount = rooms.length;
+
+        var announcements = renderRooms(rooms);
+        updateDensity(rooms.length);
+        renderTicker(rooms);
+        fitTicketsSoon();
+        speakAnnouncements(announcements);
+    }
+
+    /* ==================== 轮询与退避 ==================== */
+    function queueUrl() {
+        // 新版后端链接带 c=<机构id>；任务约定的纯 token 链接仍可请求
+        var url = API_BASE + '/queue/board?token=' + encodeURIComponent(token);
+        if (companyId) url += '&c=' + encodeURIComponent(companyId);
+        return url;
+    }
+
+    function schedulePoll(delay) {
+        if (stopped) return;
+        if (pollTimer) window.clearTimeout(pollTimer);
+        pollTimer = window.setTimeout(pollQueue, delay);
+    }
+
+    function handleFailure() {
+        if (stopped) return;
+        setStatus('offline', '连接中断，正在重试…');
+
+        // 尚无任何成功数据时给出重试提示；已有数据时保持原样，绝不清屏
+        if (!hasData) {
+            gridEl.hidden = true;
+            emptyStateEl.hidden = false;
+            emptyStateEl.textContent = '暂时无法获取叫号信息，正在重试…';
+        }
+
+        var delay = BACKOFF_DELAYS[Math.min(failureCount, BACKOFF_DELAYS.length - 1)];
+        failureCount++;
+        schedulePoll(delay);
+    }
+
+    function pollQueue() {
+        if (stopped) return;
+        pollTimer = null;
+
+        var controller = null;
+        try {
+            if (typeof AbortController !== 'undefined') {
+                controller = new AbortController();
+            }
+        } catch (e) {
+            controller = null;
+        }
+        abortController = controller;
+
+        var timedOut = false;
+        var timeoutId = window.setTimeout(function () {
+            timedOut = true;
+            if (controller) {
+                try {
+                    controller.abort();
+                } catch (e) {}
+            }
+        }, REQUEST_TIMEOUT);
+
+        var options = {
+            cache: 'no-store',
+            credentials: 'same-origin'
+        };
+        if (controller) options.signal = controller.signal;
+
+        var request;
+        try {
+            request = window.fetch(queueUrl(), options);
+        } catch (e) {
+            window.clearTimeout(timeoutId);
+            abortController = null;
+            handleFailure();
+            return;
+        }
+
+        request.then(function (response) {
+            if (stopped) return null;
+            if (timedOut) throw new Error('请求超时');
+            if (response.status === 403) {
+                showAuthPanel();
+                return null;
+            }
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        }).then(function (payload) {
+            if (stopped || payload === null) return;
+            if (!payload || String(payload.code) !== '100') {
+                if (payload && String(payload.code) === '403') {
+                    showAuthPanel();
+                    return;
+                }
+                throw new Error('接口返回异常');
+            }
+            if (!payload.data || typeof payload.data !== 'object') throw new Error('接口数据缺失');
+            if (!Array.isArray(payload.data.rooms)) throw new Error('诊室数据格式异常');
+
+            applyData(payload.data);
+            failureCount = 0;
+            setStatus('online', '已连接');
+            schedulePoll(POLL_INTERVAL);
+        }).catch(function () {
+            if (stopped) return;
+            handleFailure();
+        }).then(function () {
+            window.clearTimeout(timeoutId);
+            if (abortController === controller) abortController = null;
+        });
+    }
+
+    /* ==================== 窗口尺寸变化 ==================== */
+    function onResize() {
+        if (stopped) return;
+        if (resizeTimer) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(function () {
+            resizeTimer = null;
+            if (stopped) return;
+            updateDensity(lastRoomsCount);
+            fitTicketsSoon();
+            if (lastRooms.length) renderTicker(lastRooms, true);
+        }, 180);
+    }
+
+    /* ==================== 启动 ==================== */
+    function init() {
+        startClock();
+        initFullscreen();
+        initVoice();
+
+        if (!token || !token.replace(/\s/g, '')) {
+            // 缺少令牌：立即显示未授权面板，不发请求
+            showAuthPanel();
+            return;
+        }
+
+        maybeShowVoiceOverlay();
+        setStatus('pending', '正在连接…');
+        pollQueue(); // 首次立即请求，后续每 3 秒
+    }
+
+    window.addEventListener('resize', onResize);
+    init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#409EFF">
+  <title>预约登记</title>
+  <style>
+    /* ====== 基础重置 ====== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #f5f7fa;
+      color: #303133;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ====== 页面容器 ====== */
+    .page {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 14px 14px 4px;
+    }
+
+    /* ====== 顶部信息 ====== */
+    .page-header {
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 14px;
+      padding: 19px 18px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2f7fd8 0%, #409EFF 100%);
+      box-shadow: 0 6px 16px rgba(64, 158, 255, 0.24);
+      color: #ffffff;
+    }
+
+    .page-header::after {
+      content: "";
+      position: absolute;
+      top: -46px;
+      right: -34px;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      pointer-events: none;
+    }
+
+    .page-header h1 {
+      position: relative;
+      z-index: 1;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.35;
+      letter-spacing: 0.3px;
+      word-break: break-all;
+    }
+
+    .page-header .subtitle {
+      position: relative;
+      z-index: 1;
+      margin-top: 4px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    .page-header .clinic-address {
+      position: relative;
+      z-index: 1;
+      margin-top: 5px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: rgba(255, 255, 255, 0.82);
+      word-break: break-all;
+    }
+
+    /* ====== 卡片 ====== */
+    .card {
+      margin-bottom: 14px;
+      padding: 16px;
+      border-radius: 12px;
+      background: #ffffff;
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.04);
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      margin-bottom: 15px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .section-title::before {
+      content: "";
+      width: 3px;
+      height: 14px;
+      margin-right: 8px;
+      border-radius: 2px;
+      background: #409EFF;
+    }
+
+    /* ====== 表单字段 ====== */
+    .field {
+      margin-bottom: 15px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .field-label {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #606266;
+    }
+
+    .field-label .required {
+      margin-left: 2px;
+      color: #f56c6c;
+    }
+
+    .field-label .optional {
+      margin-left: 2px;
+      font-weight: 400;
+      color: #c0c4cc;
+    }
+
+    .control {
+      display: block;
+      width: 100%;
+      height: 46px;
+      padding: 0 12px;
+      border: 1px solid #dcdfe6;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #303133;
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1.4;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .control::placeholder {
+      color: #c0c4cc;
+      opacity: 1;
+    }
+
+    .control:focus {
+      border-color: #409EFF;
+      box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.12);
+    }
+
+    .control:disabled {
+      background: #f5f7fa;
+      color: #a8abb2;
+      -webkit-text-fill-color: #a8abb2;
+      opacity: 1;
+      cursor: not-allowed;
+    }
+
+    .control.invalid {
+      border-color: #f56c6c;
+    }
+
+    .control.invalid:focus {
+      box-shadow: 0 0 0 3px rgba(245, 108, 108, 0.12);
+    }
+
+    select.control {
+      padding-right: 36px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .select-wrap {
+      position: relative;
+    }
+
+    .select-arrow {
+      position: absolute;
+      top: 50%;
+      right: 17px;
+      width: 8px;
+      height: 8px;
+      margin-top: -6px;
+      border-right: 1.5px solid #909399;
+      border-bottom: 1.5px solid #909399;
+      transform: rotate(45deg);
+      pointer-events: none;
+    }
+
+    .control:disabled + .select-arrow {
+      border-color: #c0c4cc;
+    }
+
+    textarea.control {
+      height: auto;
+      min-height: 86px;
+      padding: 11px 12px;
+      line-height: 1.6;
+      resize: vertical;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .counter {
+      margin-top: 4px;
+      text-align: right;
+      font-size: 12px;
+      color: #c0c4cc;
+    }
+
+    /* ====== 单选（性别） ====== */
+    .radio-group {
+      display: flex;
+    }
+
+    .radio-pill {
+      position: relative;
+      flex: 1;
+      display: block;
+    }
+
+    .radio-pill + .radio-pill {
+      margin-left: 10px;
+    }
+
+    .radio-pill input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      opacity: 0;
+    }
+
+    .radio-pill span {
+      display: block;
+      height: 44px;
+      line-height: 42px;
+      border: 1px solid #dcdfe6;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #606266;
+      font-size: 16px;
+      text-align: center;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .radio-pill input:checked + span {
+      border-color: #409EFF;
+      background: #ecf5ff;
+      color: #409EFF;
+      font-weight: 600;
+    }
+
+    .radio-pill input:focus + span {
+      box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.12);
+    }
+
+    .radio-group.invalid .radio-pill span {
+      border-color: #f56c6c;
+    }
+
+    .radio-group.invalid .radio-pill input:checked + span {
+      border-color: #f56c6c;
+      background: #fef0f0;
+      color: #f56c6c;
+    }
+
+    /* ====== 校验与提示 ====== */
+    .error-text {
+      display: none;
+      margin-top: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #f56c6c;
+    }
+
+    .error-text.is-visible {
+      display: block;
+    }
+
+    .field-hint {
+      margin-top: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #909399;
+      word-break: break-all;
+    }
+
+    .link-btn {
+      display: inline;
+      margin: 0 0 0 4px;
+      padding: 0;
+      border: none;
+      background: none;
+      color: #409EFF;
+      font-family: inherit;
+      font-size: 12px;
+      line-height: inherit;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    .alert {
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border: 1px solid #fde2e2;
+      border-radius: 8px;
+      background: #fef0f0;
+      color: #f56c6c;
+      font-size: 13px;
+      line-height: 1.6;
+      word-break: break-all;
+    }
+
+    .notice-box {
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-left: 3px solid #409EFF;
+      border-radius: 6px;
+      background: #f4f8ff;
+      color: #606266;
+      font-size: 13px;
+      line-height: 1.6;
+      word-break: break-all;
+    }
+
+    /* ====== 按钮 ====== */
+    .btn {
+      display: block;
+      width: 100%;
+      height: 48px;
+      padding: 0 16px;
+      border: none;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.2;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary {
+      background: #409EFF;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(64, 158, 255, 0.28);
+    }
+
+    .btn-primary:active {
+      background: #3a8ee6;
+    }
+
+    .btn-primary:disabled {
+      background: #a0cfff;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .btn-inline {
+      display: inline-block;
+      width: auto;
+      min-width: 122px;
+      height: 42px;
+      font-size: 15px;
+    }
+
+    .btn-again {
+      margin-top: 18px;
+    }
+
+    /* ====== 加载 / 错误状态 ====== */
+    .state-card {
+      padding: 38px 20px;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 14px;
+      border: 3px solid #e4e7ed;
+      border-top-color: #409EFF;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .state-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      background: #fef0f0;
+      color: #f56c6c;
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 56px;
+      text-align: center;
+    }
+
+    .state-title {
+      margin-bottom: 8px;
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: #303133;
+    }
+
+    .state-text {
+      font-size: 14px;
+      line-height: 1.65;
+      color: #606266;
+      word-break: break-all;
+    }
+
+    .state-card .btn {
+      margin-top: 18px;
+    }
+
+    /* ====== 成功卡片 ====== */
+    .success-card {
+      padding: 30px 18px 20px;
+      text-align: center;
+    }
+
+    .check-icon {
+      position: relative;
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 15px;
+      border-radius: 50%;
+      background: #67c23a;
+      box-shadow: 0 6px 16px rgba(103, 194, 58, 0.24);
+    }
+
+    .check-icon::after {
+      content: "";
+      position: absolute;
+      top: 15px;
+      left: 23px;
+      width: 14px;
+      height: 27px;
+      border: solid #ffffff;
+      border-width: 0 4px 4px 0;
+      transform: rotate(45deg);
+    }
+
+    .check-icon.is-warning {
+      background: #e6a23c;
+      box-shadow: 0 6px 16px rgba(230, 162, 60, 0.24);
+    }
+
+    .success-title {
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: #303133;
+    }
+
+    .success-sub {
+      margin-top: 6px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #909399;
+    }
+
+    .summary {
+      margin-top: 18px;
+      padding: 2px 14px;
+      border-radius: 10px;
+      background: #fafafa;
+      text-align: left;
+    }
+
+    .summary-row {
+      display: flex;
+      align-items: flex-start;
+      padding: 10px 0;
+      border-bottom: 1px solid #f0f2f5;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .summary-row:last-child {
+      border-bottom: none;
+    }
+
+    .summary-label {
+      flex: 0 0 64px;
+      color: #909399;
+    }
+
+    .summary-value {
+      flex: 1;
+      color: #303133;
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .success-notice {
+      margin: 16px 0 0;
+      border-left-color: #e6a23c;
+      background: #fdf6ec;
+      color: #b88230;
+      text-align: left;
+    }
+
+    /* ====== 页脚 ====== */
+    .page-footer {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 8px 14px 24px;
+      padding-bottom: calc(24px + env(safe-area-inset-bottom));
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #b1b3b8;
+    }
+      .queue-number {
+        margin: 18px 0 4px;
+        text-align: center;
+      }
+      .queue-number .queue-number-label {
+        font-size: 14px;
+        color: #909399;
+        margin-bottom: 2px;
+      }
+      .queue-number .queue-number-value {
+        font-size: 56px;
+        font-weight: 700;
+        letter-spacing: 6px;
+        color: #409EFF;
+        line-height: 1.1;
+        font-family: Menlo, Consolas, monospace;
+      }
+      .queue-ahead {
+        text-align: center;
+        font-size: 15px;
+        color: #606266;
+        margin: 4px 0 14px;
+      }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="page-header">
+      <h1 id="clinicName">门诊预约</h1>
+      <p class="subtitle">在线预约登记</p>
+      <p class="clinic-address hidden" id="clinicAddress"></p>
+    </header>
+
+    <main id="main">
+      <!-- 加载中 -->
+      <div class="card state-card" id="loading">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="state-text">正在加载预约信息…</p>
+      </div>
+
+      <!-- 错误页（链接无效 / 配置加载失败 / 网络异常） -->
+      <div class="card state-card hidden" id="errorScreen">
+        <div class="state-icon" aria-hidden="true">!</div>
+        <h2 class="state-title" id="errorTitle">加载失败</h2>
+        <p class="state-text" id="errorMessage"></p>
+        <button type="button" class="btn btn-primary btn-inline hidden" id="retryBtn">重试</button>
+      </div>
+
+      <!-- 预约表单 -->
+      <div class="hidden" id="formArea">
+        <div class="notice-box hidden" id="configNotice"></div>
+
+        <form id="bookingForm" novalidate>
+          <section class="card">
+            <h2 class="section-title">预约信息</h2>
+
+            <div class="field">
+              <label class="field-label" for="departmentSelect">就诊科室<span class="required">*</span></label>
+              <div class="select-wrap">
+                <select class="control" id="departmentSelect">
+                  <option value="">请选择科室</option>
+                </select>
+                <span class="select-arrow" aria-hidden="true"></span>
+              </div>
+              <p class="field-hint hidden" id="departmentHint"></p>
+              <p class="error-text" id="departmentError"></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="doctorSelect">就诊医生<span class="required">*</span></label>
+              <div class="select-wrap">
+                <select class="control" id="doctorSelect" disabled>
+                  <option value="">请选择医生</option>
+                </select>
+                <span class="select-arrow" aria-hidden="true"></span>
+              </div>
+              <p class="field-hint hidden" id="doctorHint"></p>
+              <p class="error-text" id="doctorError"></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="dateSelect">就诊日期<span class="required">*</span></label>
+              <div class="select-wrap">
+                <select class="control" id="dateSelect" disabled>
+                  <option value="">请选择日期</option>
+                </select>
+                <span class="select-arrow" aria-hidden="true"></span>
+              </div>
+              <p class="field-hint hidden" id="dateHint"></p>
+              <p class="error-text" id="dateError"></p>
+            </div>
+
+            <div class="field" id="timeField">
+              <label class="field-label" for="timeSelect">就诊时段<span class="required">*</span></label>
+              <div class="select-wrap">
+                <select class="control" id="timeSelect" disabled>
+                  <option value="">请选择时段</option>
+                </select>
+                <span class="select-arrow" aria-hidden="true"></span>
+              </div>
+              <p class="field-hint hidden" id="timeHint"></p>
+              <p class="error-text" id="timeError"></p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="section-title">就诊人信息</h2>
+
+            <div class="field">
+              <label class="field-label" for="nameInput">姓名<span class="required">*</span></label>
+              <input class="control" id="nameInput" type="text" maxlength="20" placeholder="请输入就诊人姓名" autocomplete="name">
+              <p class="error-text" id="nameError"></p>
+            </div>
+
+            <div class="field">
+              <div class="field-label" id="genderLabel">性别<span class="required">*</span></div>
+              <div class="radio-group" id="genderGroup" role="radiogroup" aria-labelledby="genderLabel">
+                <label class="radio-pill">
+                  <input type="radio" name="gender" id="gender_0" value="gender_0">
+                  <span>男</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="gender" id="gender_1" value="gender_1">
+                  <span>女</span>
+                </label>
+              </div>
+              <p class="error-text" id="genderError"></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="birthdayInput">出生日期<span class="required">*</span></label>
+              <input class="control" id="birthdayInput" type="date" min="1900-01-01" autocomplete="bday">
+              <p class="error-text" id="birthdayError"></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="phoneInput">手机号<span class="required">*</span></label>
+              <input class="control" id="phoneInput" type="tel" maxlength="11" inputmode="numeric" placeholder="请输入11位手机号" autocomplete="tel">
+              <p class="error-text" id="phoneError"></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="cardInput">身份证号<span class="optional">（选填）</span></label>
+              <input class="control" id="cardInput" type="text" maxlength="18" autocapitalize="characters" spellcheck="false" placeholder="选填，用于核对就诊人身份">
+              <p class="error-text" id="cardError"></p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="remarkInput">备注<span class="optional">（选填）</span></label>
+              <textarea class="control" id="remarkInput" maxlength="200" rows="3" placeholder="如有特殊需求，请在此说明"></textarea>
+              <p class="counter" id="remarkCount">0/200</p>
+              <p class="error-text" id="remarkError"></p>
+            </div>
+          </section>
+
+          <div class="alert hidden" id="submitError" role="alert"></div>
+          <button type="submit" class="btn btn-primary" id="submitBtn">提交预约</button>
+        </form>
+      </div>
+
+      <!-- 预约结果 -->
+      <div class="hidden" id="successArea"></div>
+    </main>
+  </div>
+
+  <footer class="page-footer">本页面仅用于预约登记，不收取任何费用</footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ====== 基础配置 ======
+      // 页面与 /api 同源部署，/static/... 之前的路径即站点根路径
+      var API_BASE = location.pathname.replace(/\/static\/.*$/, '') + '/api';
+      var REQUEST_TIMEOUT = 10000; // 请求超时：10 秒
+      var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+      // ====== DOM 引用 ======
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      var clinicNameEl = byId('clinicName');
+      var clinicAddressEl = byId('clinicAddress');
+      var loadingEl = byId('loading');
+      var errorScreenEl = byId('errorScreen');
+      var errorTitleEl = byId('errorTitle');
+      var errorMessageEl = byId('errorMessage');
+      var retryBtn = byId('retryBtn');
+      var formAreaEl = byId('formArea');
+      var configNoticeEl = byId('configNotice');
+      var bookingForm = byId('bookingForm');
+      var departmentSelect = byId('departmentSelect');
+      var departmentHint = byId('departmentHint');
+      var departmentError = byId('departmentError');
+      var doctorSelect = byId('doctorSelect');
+      var doctorHint = byId('doctorHint');
+      var doctorError = byId('doctorError');
+      var dateSelect = byId('dateSelect');
+      var dateHint = byId('dateHint');
+      var dateError = byId('dateError');
+      var timeSelect = byId('timeSelect');
+      var timeField = byId('timeField');
+      var timeHint = byId('timeHint');
+      var timeError = byId('timeError');
+      var nameInput = byId('nameInput');
+      var nameError = byId('nameError');
+      var genderGroup = byId('genderGroup');
+      var genderError = byId('genderError');
+      var birthdayInput = byId('birthdayInput');
+      var birthdayError = byId('birthdayError');
+      var phoneInput = byId('phoneInput');
+      var phoneError = byId('phoneError');
+      var cardInput = byId('cardInput');
+      var cardError = byId('cardError');
+      var remarkInput = byId('remarkInput');
+      var remarkCount = byId('remarkCount');
+      var remarkError = byId('remarkError');
+      var submitError = byId('submitError');
+      var submitBtn = byId('submitBtn');
+      var successArea = byId('successArea');
+
+      // ====== 页面状态 ======
+      var state = {
+        c: '',
+        t: '',
+        config: null,
+        slots: [],
+        submitting: false,
+        loading: false,
+        doctorSeq: 0, // 医生请求序号，用于丢弃过期响应
+        slotSeq: 0    // 时段请求序号，用于丢弃过期响应
+      };
+
+      // 字段校验信息登记表
+      var fieldMap = {
+        department: { control: departmentSelect, error: departmentError, scroll: departmentSelect },
+        doctor: { control: doctorSelect, error: doctorError, scroll: doctorSelect },
+        date: { control: dateSelect, error: dateError, scroll: dateSelect },
+        time: { control: timeSelect, error: timeError, scroll: timeSelect },
+        name: { control: nameInput, error: nameError, scroll: nameInput },
+        gender: { control: null, error: genderError, scroll: genderGroup, group: genderGroup },
+        birthday: { control: birthdayInput, error: birthdayError, scroll: birthdayInput },
+        phone: { control: phoneInput, error: phoneError, scroll: phoneInput },
+        card: { control: cardInput, error: cardError, scroll: cardInput },
+        remark: { control: remarkInput, error: remarkError, scroll: remarkInput }
+      };
+
+      // ====== 通用工具 ======
+      function clearNode(node) {
+        if (!node) {
+          return;
+        }
+        while (node.firstChild) {
+          node.removeChild(node.firstChild);
+        }
+      }
+
+      function show(node) {
+        if (node) {
+          node.classList.remove('hidden');
+        }
+      }
+
+      function hide(node) {
+        if (node) {
+          node.classList.add('hidden');
+        }
+      }
+
+      function createEl(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) {
+          node.className = className;
+        }
+        if (text !== undefined && text !== null) {
+          node.textContent = String(text);
+        }
+        return node;
+      }
+
+      function pad2(value) {
+        return value < 10 ? '0' + value : String(value);
+      }
+
+      // 解析 location.search，取指定参数（不依赖 URLSearchParams）
+      function safeDecode(value) {
+        try {
+          return decodeURIComponent(value);
+        } catch (e) {
+          return value;
+        }
+      }
+
+      function getQueryParam(name) {
+        var raw = location.search || '';
+        if (raw.charAt(0) === '?') {
+          raw = raw.substring(1);
+        }
+        if (!raw) {
+          return '';
+        }
+        var pairs = raw.split('&');
+        for (var i = 0; i < pairs.length; i++) {
+          var pair = pairs[i];
+          if (!pair) {
+            continue;
+          }
+          var index = pair.indexOf('=');
+          var key = index === -1 ? pair : pair.substring(0, index);
+          if (safeDecode(key.replace(/\+/g, ' ')) !== name) {
+            continue;
+          }
+          var value = index === -1 ? '' : pair.substring(index + 1);
+          return safeDecode(value.replace(/\+/g, ' ')).trim();
+        }
+        return '';
+      }
+
+      // 将 YYYY-MM-DD 解析为本地日期，避免 new Date('YYYY-MM-DD') 的时区偏移
+      function parseDateStr(value) {
+        if (!value) {
+          return null;
+        }
+        var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+        if (!match) {
+          return null;
+        }
+        var year = Number(match[1]);
+        var month = Number(match[2]);
+        var day = Number(match[3]);
+        if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) {
+          return null;
+        }
+        var date = new Date(year, month - 1, day);
+        if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+          return null;
+        }
+        return date;
+      }
+
+      function toDateStr(date) {
+        return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+      }
+
+      function localTodayStr() {
+        return toDateStr(new Date());
+      }
+
+      // 当前选择的日期是否为今天（今天登记即自动排号，无需选择时段）
+      function isTodayDate() {
+        return dateSelect.value === localTodayStr();
+      }
+
+      function formatDateOption(date) {
+        return (date.getMonth() + 1) + '月' + pad2(date.getDate()) + '日 ' + WEEKDAYS[date.getDay()];
+      }
+
+      function formatDateFull(value) {
+        var date = parseDateStr(value);
+        if (!date) {
+          return value ? String(value) : '';
+        }
+        return date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + WEEKDAYS[date.getDay()];
+      }
+
+      function scrollToTop() {
+        try {
+          window.scrollTo(0, 0);
+        } catch (e) {
+          document.documentElement.scrollTop = 0;
+          document.body.scrollTop = 0;
+        }
+      }
+
+      function scrollIntoViewSoon(node) {
+        if (!node) {
+          return;
+        }
+        setTimeout(function () {
+          try {
+            node.scrollIntoView({ block: 'center' });
+          } catch (e) {
+            try {
+              node.scrollIntoView();
+            } catch (e2) {
+              // 忽略不支持滚动定位的环境
+            }
+          }
+        }, 60);
+      }
+
+      function hasSelectOptions(select) {
+        return !!select && select.options.length > 1;
+      }
+
+      function selectedLabel(select) {
+        if (!select || !select.value) {
+          return '';
+        }
+        var index = select.selectedIndex;
+        if (index < 0 || !select.options[index]) {
+          return '';
+        }
+        return select.options[index].textContent || '';
+      }
+
+      // ====== 网络请求 ======
+      function buildApiUrl(path, params) {
+        var query = [];
+        var key;
+        for (key in params) {
+          if (Object.prototype.hasOwnProperty.call(params, key)) {
+            var value = params[key];
+            if (value === undefined || value === null) {
+              continue;
+            }
+            query.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(value)));
+          }
+        }
+        return API_BASE + path + (query.length ? '?' + query.join('&') : '');
+      }
+
+      // 统一请求：10 秒超时 + AbortController；非 2xx、超时、网络错误分别抛出
+      async function requestJSON(url, options) {
+        var opts = options || {};
+        var controller = null;
+        var timer = null;
+        var timedOut = false;
+
+        if (typeof AbortController === 'function') {
+          controller = new AbortController();
+          opts.signal = controller.signal;
+        }
+
+        timer = setTimeout(function () {
+          timedOut = true;
+          if (controller) {
+            try {
+              controller.abort();
+            } catch (e) {
+              // 忽略 abort 异常
+            }
+          }
+        }, REQUEST_TIMEOUT);
+
+        try {
+          var response = await fetch(url, opts);
+          if (!response.ok) {
+            throw { kind: 'http', status: response.status };
+          }
+          var text = await response.text();
+          var data;
+          try {
+            data = JSON.parse(text);
+          } catch (parseError) {
+            throw { kind: 'parse' };
+          }
+          return data;
+        } catch (err) {
+          if (err && err.kind) {
+            throw err;
+          }
+          if (timedOut) {
+            throw { kind: 'timeout' };
+          }
+          throw { kind: 'network' };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      // 接口 code 可能是数字或字符串，统一按数值比较
+      function isSuccess(res) {
+        return !!res && Number(res.code) === 100;
+      }
+
+      function apiMessage(res, fallback) {
+        if (res && res.msg !== undefined && res.msg !== null && String(res.msg) !== '') {
+          return String(res.msg);
+        }
+        return fallback;
+      }
+
+      function networkMessage() {
+        return '网络异常，请稍后重试';
+      }
+
+      // ====== 下拉框与提示 ======
+      function setSelectOptions(select, placeholder, items, disabled) {
+        clearNode(select);
+        var placeholderOption = document.createElement('option');
+        placeholderOption.value = '';
+        placeholderOption.textContent = placeholder;
+        select.appendChild(placeholderOption);
+
+        var list = items || [];
+        for (var i = 0; i < list.length; i++) {
+          var item = list[i] || {};
+          var option = document.createElement('option');
+          option.value = String(item.value);
+          option.textContent = item.label === undefined || item.label === null ? String(item.value) : String(item.label);
+          select.appendChild(option);
+        }
+
+        select.value = '';
+        select.disabled = !!disabled;
+      }
+
+      function setHint(node, message, retry) {
+        if (!node) {
+          return;
+        }
+        clearNode(node);
+        if (!message) {
+          hide(node);
+          return;
+        }
+        node.appendChild(document.createTextNode(String(message)));
+        if (typeof retry === 'function') {
+          var retryButton = document.createElement('button');
+          retryButton.type = 'button';
+          retryButton.className = 'link-btn';
+          retryButton.textContent = '重试';
+          retryButton.addEventListener('click', retry);
+          node.appendChild(retryButton);
+        }
+        show(node);
+      }
+
+      // ====== 字段校验提示 ======
+      function markFieldError(key, message) {
+        var field = fieldMap[key];
+        if (!field) {
+          return null;
+        }
+        field.error.textContent = message;
+        field.error.classList.add('is-visible');
+        if (field.control) {
+          field.control.classList.add('invalid');
+          field.control.setAttribute('aria-invalid', 'true');
+        }
+        if (field.group) {
+          field.group.classList.add('invalid');
+          field.group.setAttribute('aria-invalid', 'true');
+        }
+        return field.scroll;
+      }
+
+      function clearFieldError(key) {
+        var field = fieldMap[key];
+        if (!field) {
+          return;
+        }
+        field.error.textContent = '';
+        field.error.classList.remove('is-visible');
+        if (field.control) {
+          field.control.classList.remove('invalid');
+          field.control.removeAttribute('aria-invalid');
+        }
+        if (field.group) {
+          field.group.classList.remove('invalid');
+          field.group.removeAttribute('aria-invalid');
+        }
+      }
+
+      function clearAllErrors() {
+        var keys = Object.keys(fieldMap);
+        for (var i = 0; i < keys.length; i++) {
+          clearFieldError(keys[i]);
+        }
+      }
+
+      // ====== 页面状态切换 ======
+      function showLoading() {
+        state.loading = true;
+        hide(errorScreenEl);
+        hide(formAreaEl);
+        hide(successArea);
+        show(loadingEl);
+        scrollToTop();
+      }
+
+      function showForm() {
+        state.loading = false;
+        hide(loadingEl);
+        hide(errorScreenEl);
+        hide(successArea);
+        show(formAreaEl);
+        scrollToTop();
+      }
+
+      function showErrorScreen(title, message, canRetry) {
+        state.loading = false;
+        hide(loadingEl);
+        hide(formAreaEl);
+        hide(successArea);
+        errorTitleEl.textContent = title;
+        errorMessageEl.textContent = message;
+        if (canRetry) {
+          show(retryBtn);
+        } else {
+          hide(retryBtn);
+        }
+        show(errorScreenEl);
+        scrollToTop();
+      }
+
+      function showInvalidLink() {
+        showErrorScreen(
+          '预约链接无效，请联系诊所前台',
+          '请重新扫描诊所提供的预约二维码，或联系前台获取新的预约链接。',
+          false
+        );
+      }
+
+      // ====== 预约配置 ======
+      function buildDateOptions(minValue, maxValue) {
+        clearNode(dateSelect);
+
+        var placeholderOption = document.createElement('option');
+        placeholderOption.value = '';
+        placeholderOption.textContent = '请选择日期';
+        dateSelect.appendChild(placeholderOption);
+
+        var minDate = parseDateStr(minValue);
+        var maxDate = parseDateStr(maxValue);
+        if (!minDate || !maxDate || minDate.getTime() > maxDate.getTime()) {
+          placeholderOption.textContent = '暂无可预约日期';
+          dateSelect.value = '';
+          dateSelect.disabled = true;
+          setHint(dateHint, '暂无可预约日期，请稍后重试', null);
+          return;
+        }
+
+        var cursor = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate());
+        var count = 0;
+        // 最多生成 10 年，防止异常配置造成死循环
+        while (cursor.getTime() <= maxDate.getTime() && count < 3660) {
+          var option = document.createElement('option');
+          option.value = toDateStr(cursor);
+          option.textContent = formatDateOption(cursor);
+          dateSelect.appendChild(option);
+          cursor.setDate(cursor.getDate() + 1);
+          count += 1;
+        }
+
+        dateSelect.value = '';
+        dateSelect.disabled = true;
+
+        if (count === 0) {
+          placeholderOption.textContent = '暂无可预约日期';
+          setHint(dateHint, '暂无可预约日期，请稍后重试', null);
+        } else {
+          setHint(dateHint, '');
+        }
+      }
+
+      // 使用配置重置预约相关字段（不影响就诊人输入）
+      function applyConfig(config) {
+        var cfg = config || {};
+
+        // 顶部诊所信息
+        var clinicName = cfg.clinicName ? String(cfg.clinicName).trim() : '';
+        clinicNameEl.textContent = clinicName || '门诊预约';
+
+        var clinicAddress = cfg.clinicAddress ? String(cfg.clinicAddress).trim() : '';
+        if (clinicAddress) {
+          clinicAddressEl.textContent = clinicAddress;
+          show(clinicAddressEl);
+        } else {
+          clinicAddressEl.textContent = '';
+          hide(clinicAddressEl);
+        }
+
+        // 公告
+        var notice = cfg.notice ? String(cfg.notice).trim() : '';
+        if (notice) {
+          configNoticeEl.textContent = notice;
+          show(configNoticeEl);
+        } else {
+          configNoticeEl.textContent = '';
+          hide(configNoticeEl);
+        }
+
+        // 科室
+        var departments = Array.isArray(cfg.departments) ? cfg.departments : [];
+        var departmentItems = [];
+        for (var i = 0; i < departments.length; i++) {
+          var department = departments[i] || {};
+          if (department.id === undefined || department.id === null || department.id === '') {
+            continue;
+          }
+          departmentItems.push({
+            value: department.id,
+            label: department.name ? String(department.name) : '科室'
+          });
+        }
+        setSelectOptions(
+          departmentSelect,
+          departmentItems.length ? '请选择科室' : '暂无可预约科室',
+          departmentItems,
+          departmentItems.length === 0
+        );
+        if (departmentItems.length === 0) {
+          setHint(departmentHint, '暂无可预约科室，请联系诊所前台', null);
+        } else {
+          setHint(departmentHint, '');
+        }
+
+        // 日期
+        buildDateOptions(cfg.minDate, cfg.maxDate);
+
+        // 重置联动字段
+        state.slots = [];
+        state.doctorSeq += 1;
+        state.slotSeq += 1;
+
+        setSelectOptions(doctorSelect, '请选择医生', [], true);
+        setSelectOptions(timeSelect, '请选择时段', [], true);
+        setHint(doctorHint, '');
+        setHint(timeHint, '');
+
+        dateSelect.value = '';
+        dateSelect.disabled = true;
+        if (timeField) {
+          show(timeField);
+        }
+      }
+
+      async function loadConfig() {
+        if (state.loading) {
+          return;
+        }
+        if (!state.c || !state.t) {
+          showInvalidLink();
+          return;
+        }
+
+        showLoading();
+        try {
+          var res = await requestJSON(buildApiUrl('/appointment/config', {
+            c: state.c,
+            t: state.t
+          }));
+
+          if (!isSuccess(res)) {
+            showErrorScreen('加载失败', apiMessage(res, '预约信息加载失败，请稍后重试'), true);
+            return;
+          }
+
+          var config = res.data || {};
+          state.config = config;
+          applyConfig(config);
+          showForm();
+        } catch (err) {
+          showErrorScreen('网络异常', networkMessage(), true);
+        }
+      }
+
+      // ====== 医生列表 ======
+      async function loadDoctors(departmentId) {
+        var seq = ++state.doctorSeq;
+
+        setSelectOptions(doctorSelect, '加载中…', [], true);
+        setHint(doctorHint, '正在加载医生列表…', null);
+
+        try {
+          var res = await requestJSON(buildApiUrl('/appointment/doctors', {
+            c: state.c,
+            t: state.t,
+            departmentId: departmentId
+          }));
+
+          // 科室已变化，丢弃过期响应
+          if (seq !== state.doctorSeq) {
+            return;
+          }
+
+          if (!isSuccess(res)) {
+            setSelectOptions(doctorSelect, '加载失败', [], true);
+            setHint(doctorHint, apiMessage(res, '医生列表加载失败'), function () {
+              if (departmentSelect.value === departmentId) {
+                loadDoctors(departmentId);
+              }
+            });
+            return;
+          }
+
+          var doctors = Array.isArray(res.data) ? res.data : [];
+
+          if (doctors.length === 0) {
+            setSelectOptions(doctorSelect, '暂无可预约医生', [], true);
+            setHint(doctorHint, '该科室暂无可预约医生，请选择其他科室', null);
+            return;
+          }
+
+          var items = [];
+          for (var i = 0; i < doctors.length; i++) {
+            var doctor = doctors[i] || {};
+            if (doctor.id === undefined || doctor.id === null || doctor.id === '') {
+              continue;
+            }
+            items.push({
+              value: doctor.id,
+              label: doctor.name ? String(doctor.name) : '医生'
+            });
+          }
+
+          if (items.length === 0) {
+            setSelectOptions(doctorSelect, '暂无可预约医生', [], true);
+            setHint(doctorHint, '该科室暂无可预约医生，请选择其他科室', null);
+            return;
+          }
+
+          setSelectOptions(doctorSelect, '请选择医生', items, false);
+          setHint(doctorHint, '');
+          clearFieldError('doctor');
+        } catch (err) {
+          if (seq !== state.doctorSeq) {
+            return;
+          }
+          setSelectOptions(doctorSelect, '加载失败', [], true);
+          setHint(doctorHint, '医生列表加载失败，请重试', function () {
+            if (departmentSelect.value === departmentId) {
+              loadDoctors(departmentId);
+            }
+          });
+        }
+      }
+
+      // ====== 可预约时段 ======
+      async function loadSlots(doctorId, date) {
+        var seq = ++state.slotSeq;
+
+        state.slots = [];
+        setSelectOptions(timeSelect, '加载中…', [], true);
+        setHint(timeHint, '正在加载时段…', null);
+
+        try {
+          var res = await requestJSON(buildApiUrl('/appointment/slots', {
+            c: state.c,
+            t: state.t,
+            doctorId: doctorId,
+            date: date
+          }));
+
+          // 医生或日期已变化，丢弃过期响应
+          if (seq !== state.slotSeq) {
+            return;
+          }
+
+          if (!isSuccess(res)) {
+            setSelectOptions(timeSelect, '加载失败', [], true);
+            setHint(timeHint, apiMessage(res, '时段加载失败'), function () {
+              if (doctorSelect.value === doctorId && dateSelect.value === date) {
+                loadSlots(doctorId, date);
+              }
+            });
+            return;
+          }
+
+          var slotData = res.data || {};
+          var slots = Array.isArray(slotData.slots) ? slotData.slots : [];
+          state.slots = slots;
+
+          if (slots.length === 0) {
+            setSelectOptions(timeSelect, '暂无可预约时段', [], true);
+            if (slotData.scheduled === false) {
+              setHint(timeHint, '医生当日未排班，请选择其他日期', null);
+            } else {
+              setHint(timeHint, '该日期暂无可预约时段，请选择其他日期', null);
+            }
+            return;
+          }
+
+          var items = [];
+          for (var i = 0; i < slots.length; i++) {
+            var slot = slots[i] || {};
+            if (slot.time === undefined || slot.time === null || slot.time === '') {
+              continue;
+            }
+            items.push({
+              value: slot.time,
+              label: slot.name ? String(slot.name) : String(slot.time)
+            });
+          }
+
+          if (items.length === 0) {
+            setSelectOptions(timeSelect, '暂无可预约时段', [], true);
+            setHint(timeHint, '该日期暂无可预约时段，请选择其他日期', null);
+            return;
+          }
+
+          setSelectOptions(timeSelect, '请选择时段', items, false);
+          setHint(timeHint, '');
+          clearFieldError('time');
+        } catch (err) {
+          if (seq !== state.slotSeq) {
+            return;
+          }
+          setSelectOptions(timeSelect, '加载失败', [], true);
+          setHint(timeHint, '时段加载失败，请重试', function () {
+            if (doctorSelect.value === doctorId && dateSelect.value === date) {
+              loadSlots(doctorId, date);
+            }
+          });
+        }
+      }
+
+      // ====== 联动逻辑 ======
+      function onDepartmentChange() {
+        clearFieldError('department');
+        clearFieldError('doctor');
+        clearFieldError('date');
+        clearFieldError('time');
+        hideSubmitError();
+
+        // 切换科室：清空医生、日期、时段
+        state.doctorSeq += 1;
+        state.slotSeq += 1;
+        state.slots = [];
+
+        setSelectOptions(doctorSelect, '请选择医生', [], true);
+        setSelectOptions(timeSelect, '请选择时段', [], true);
+        setHint(doctorHint, '');
+        setHint(timeHint, '');
+
+        dateSelect.value = '';
+        dateSelect.disabled = true;
+
+        if (!departmentSelect.value) {
+          return;
+        }
+
+        loadDoctors(departmentSelect.value);
+      }
+
+      function onDoctorChange() {
+        clearFieldError('doctor');
+        clearFieldError('date');
+        clearFieldError('time');
+        hideSubmitError();
+
+        // 切换医生：清空日期、时段
+        state.slotSeq += 1;
+        state.slots = [];
+
+        dateSelect.value = '';
+        dateSelect.disabled = !doctorSelect.value || !hasSelectOptions(dateSelect);
+        setSelectOptions(timeSelect, '请选择时段', [], true);
+        setHint(timeHint, '');
+
+        // 默认选中今天：当天扫码登记提交后立即排号
+        if (dateSelect.disabled) {
+          return;
+        }
+        var today = localTodayStr();
+        var hasToday = false;
+        for (var i = 0; i < dateSelect.options.length; i++) {
+          if (dateSelect.options[i].value === today) {
+            hasToday = true;
+            break;
+          }
+        }
+        if (hasToday) {
+          dateSelect.value = today;
+          onDateChange();
+        }
+      }
+
+      function onDateChange() {
+        clearFieldError('date');
+        clearFieldError('time');
+        hideSubmitError();
+
+        // 切换日期：清空时段
+        state.slotSeq += 1;
+        state.slots = [];
+        setSelectOptions(timeSelect, '请选择时段', [], true);
+        setHint(timeHint, '');
+
+        if (!dateSelect.value) {
+          if (timeField) {
+            show(timeField);
+          }
+          return;
+        }
+        if (!doctorSelect.value) {
+          setHint(timeHint, '请先选择医生', null);
+          return;
+        }
+
+        // 今天：现场排队，不需要选时段
+        if (isTodayDate()) {
+          if (timeField) {
+            hide(timeField);
+          }
+          timeSelect.value = '';
+          clearFieldError('time');
+          setHint(timeHint, '当天登记提交后自动排号，请留意候诊区大屏叫号', null);
+          return;
+        }
+
+        if (timeField) {
+          show(timeField);
+        }
+        loadSlots(doctorSelect.value, dateSelect.value);
+      }
+
+      function onTimeChange() {
+        clearFieldError('time');
+        hideSubmitError();
+      }
+
+      // ====== 就诊人信息 ======
+      function getSelectedGender() {
+        var radios = document.querySelectorAll('input[name="gender"]');
+        for (var i = 0; i < radios.length; i++) {
+          if (radios[i].checked) {
+            return radios[i].value;
+          }
+        }
+        return '';
+      }
+
+      function updateRemarkCount() {
+        remarkCount.textContent = remarkInput.value.length + '/200';
+      }
+
+      function collectPayload() {
+        return {
+          c: state.c,
+          t: state.t,
+          departmentId: departmentSelect.value,
+          doctorId: doctorSelect.value,
+          date: dateSelect.value,
+          time: isTodayDate() ? '' : timeSelect.value,
+          name: nameInput.value.trim(),
+          // 性别取系统字典编码：男 gender_0，女 gender_1
+          gender: getSelectedGender(),
+          birthday: birthdayInput.value,
+          phone: phoneInput.value.replace(/\s+/g, ''),
+          card: cardInput.value.replace(/\s+/g, '').toUpperCase(),
+          remark: remarkInput.value.trim().slice(0, 200)
+        };
+      }
+
+      // ====== 表单校验 ======
+      function validateForm() {
+        clearAllErrors();
+        var firstError = null;
+
+        function fail(key, message) {
+          var target = markFieldError(key, message);
+          if (!firstError) {
+            firstError = target;
+          }
+        }
+
+        if (!departmentSelect.value) {
+          fail('department', '请选择就诊科室');
+        }
+        if (!doctorSelect.value) {
+          fail('doctor', '请选择就诊医生');
+        }
+        if (!dateSelect.value) {
+          fail('date', '请选择就诊日期');
+        }
+        if (!isTodayDate() && !timeSelect.value) {
+          fail('time', '请选择就诊时段');
+        }
+
+        var name = nameInput.value.trim();
+        if (!name) {
+          fail('name', '请输入就诊人姓名');
+        } else if (name.length > 20) {
+          fail('name', '姓名不能超过20个字符');
+        }
+
+        if (!getSelectedGender()) {
+          fail('gender', '请选择性别');
+        }
+
+        var birthday = birthdayInput.value;
+        var today = localTodayStr();
+        if (!birthday) {
+          fail('birthday', '请选择出生日期');
+        } else if (!parseDateStr(birthday)) {
+          fail('birthday', '出生日期格式不正确');
+        } else if (birthday > today) {
+          fail('birthday', '出生日期不能晚于今天');
+        } else if (birthday < '1900-01-01') {
+          fail('birthday', '出生日期不能早于1900年1月1日');
+        }
+
+        var phone = phoneInput.value.replace(/\s+/g, '');
+        if (!phone) {
+          fail('phone', '请输入手机号');
+        } else if (!/^1[3-9]\d{9}$/.test(phone)) {
+          fail('phone', '请输入正确的手机号');
+        }
+
+        var card = cardInput.value.replace(/\s+/g, '').toUpperCase();
+        if (card.length > 0) {
+          // 15 位或 18 位，末位为数字或 X
+          var cardValid = /^\d{14}[\dX]$/.test(card) || /^\d{17}[\dX]$/.test(card);
+          if (!cardValid) {
+            fail('card', '请输入正确的身份证号');
+          }
+        }
+
+        if (remarkInput.value.length > 200) {
+          fail('remark', '备注不能超过200字');
+        }
+
+        if (firstError) {
+          scrollIntoViewSoon(firstError);
+          return false;
+        }
+        return true;
+      }
+
+      // ====== 提交 ======
+      function setSubmitting(isSubmitting) {
+        state.submitting = isSubmitting;
+        submitBtn.disabled = isSubmitting;
+        submitBtn.textContent = isSubmitting ? '提交中…' : '提交预约';
+      }
+
+      function hideSubmitError() {
+        submitError.textContent = '';
+        hide(submitError);
+      }
+
+      function showSubmitError(message) {
+        submitError.textContent = message;
+        show(submitError);
+        scrollIntoViewSoon(submitError);
+      }
+
+      async function handleSubmit(event) {
+        if (event) {
+          event.preventDefault();
+        }
+        if (state.submitting) {
+          return;
+        }
+
+        hideSubmitError();
+        if (!validateForm()) {
+          return;
+        }
+
+        var payload = collectPayload();
+        setSubmitting(true);
+
+        try {
+          var res = await requestJSON(buildApiUrl('/appointment/submit', {}), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+
+          if (!isSuccess(res)) {
+            setSubmitting(false);
+            showSubmitError(apiMessage(res, '预约失败，请稍后重试'));
+            return;
+          }
+
+          setSubmitting(false);
+          renderSuccess(res.data || {}, payload);
+        } catch (err) {
+          setSubmitting(false);
+          showSubmitError(networkMessage());
+        }
+      }
+
+      // ====== 预约结果 ======
+      function slotLabel(time) {
+        var target = time === undefined || time === null ? '' : String(time);
+        for (var i = 0; i < state.slots.length; i++) {
+          var slot = state.slots[i] || {};
+          if (String(slot.time) === target && slot.name) {
+            return String(slot.name);
+          }
+        }
+        return target;
+      }
+
+      function summaryRow(label, value) {
+        var row = createEl('div', 'summary-row');
+        row.appendChild(createEl('span', 'summary-label', label));
+        row.appendChild(createEl('span', 'summary-value', value ? String(value) : '—'));
+        return row;
+      }
+
+      function renderSuccess(data, payload) {
+        var result = data || {};
+        var duplicated = result.duplicated === true || result.duplicated === 'true' ||
+          result.duplicated === 1 || result.duplicated === '1';
+        var isToday = result.today === true || result.today === 'true' ||
+          result.today === 1 || result.today === '1';
+        var ticketNo = result.ticketNo ? String(result.ticketNo) : '';
+
+        setSubmitting(false);
+        state.loading = false;
+        hide(loadingEl);
+        hide(errorScreenEl);
+        hide(formAreaEl);
+        hideSubmitError();
+        clearNode(successArea);
+
+        var card = createEl('div', 'card success-card');
+        card.appendChild(createEl('div', duplicated ? 'check-icon is-warning' : 'check-icon'));
+
+        var title;
+        if (isToday && ticketNo) {
+          title = duplicated ? '您今天已登记过该医生' : '登记成功';
+        } else {
+          title = duplicated ? '您当日已预约该医生' : '预约成功';
+        }
+        card.appendChild(createEl('h2', 'success-title', title));
+
+        var subText;
+        if (isToday) {
+          subText = duplicated ? '以下是您今天的登记信息' : '请留意候诊区大屏叫号，过号需重新取号';
+        } else {
+          subText = duplicated ? '以下为您当日的预约信息' : '请按预约时间到店，向前台出示本页面';
+        }
+        card.appendChild(createEl('p', 'success-sub', subText));
+
+        // 当天登记：突出显示排队号与前面人数
+        if (isToday && ticketNo) {
+          var qn = createEl('div', 'queue-number');
+          qn.appendChild(createEl('div', 'queue-number-label', '您的排队号'));
+          qn.appendChild(createEl('div', 'queue-number-value', ticketNo));
+          card.appendChild(qn);
+
+          var ahead = result.ahead === undefined || result.ahead === null ? null : Number(result.ahead);
+          if (ahead !== null && !isNaN(ahead)) {
+            card.appendChild(createEl(
+              'div',
+              'queue-ahead',
+              ahead > 0 ? '前面还有 ' + ahead + ' 人，请耐心等待' : '您是当前第一位，请到诊室候诊'
+            ));
+          }
+        }
+
+        var departmentName = result.departmentName ? String(result.departmentName) : selectedLabel(departmentSelect);
+        var doctorName = result.doctorName ? String(result.doctorName) : selectedLabel(doctorSelect);
+        var dateText = formatDateFull(result.date || payload.date);
+        var timeText = slotLabel(result.time || payload.time);
+        var patientName = result.patientName ? String(result.patientName) : payload.name;
+
+        var summary = createEl('div', 'summary');
+        summary.appendChild(summaryRow('科室', departmentName));
+        summary.appendChild(summaryRow('医生', doctorName));
+        summary.appendChild(summaryRow('日期', dateText));
+        if (!isToday) {
+          summary.appendChild(summaryRow('时段', timeText));
+        }
+        summary.appendChild(summaryRow('就诊人', patientName));
+        card.appendChild(summary);
+
+        var noticeText = result.notice
+          ? String(result.notice)
+          : (state.config && state.config.notice ? String(state.config.notice) : '');
+        if (noticeText.trim()) {
+          card.appendChild(createEl('div', 'notice-box success-notice', noticeText.trim()));
+        }
+
+        var againBtn = createEl('button', 'btn btn-primary btn-again', '继续登记');
+        againBtn.type = 'button';
+        againBtn.addEventListener('click', resetForm);
+        card.appendChild(againBtn);
+
+        successArea.appendChild(card);
+        show(successArea);
+        scrollToTop();
+      }
+
+      // 重置为空白表单（保留已缓存的配置）
+      function resetForm() {
+        state.doctorSeq += 1;
+        state.slotSeq += 1;
+        state.slots = [];
+
+        hide(successArea);
+        clearNode(successArea);
+        hideSubmitError();
+        clearAllErrors();
+        setSubmitting(false);
+
+        nameInput.value = '';
+        birthdayInput.value = '';
+        phoneInput.value = '';
+        cardInput.value = '';
+        remarkInput.value = '';
+        updateRemarkCount();
+
+        var radios = document.querySelectorAll('input[name="gender"]');
+        for (var i = 0; i < radios.length; i++) {
+          radios[i].checked = false;
+        }
+
+        if (state.config) {
+          applyConfig(state.config);
+        } else {
+          loadConfig();
+          return;
+        }
+
+        showForm();
+      }
+
+      // ====== 事件绑定与初始化 ======
+      function bindEvents() {
+        departmentSelect.addEventListener('change', onDepartmentChange);
+        doctorSelect.addEventListener('change', onDoctorChange);
+        dateSelect.addEventListener('change', onDateChange);
+        timeSelect.addEventListener('change', onTimeChange);
+
+        bookingForm.addEventListener('submit', handleSubmit);
+        retryBtn.addEventListener('click', function () {
+          loadConfig();
+        });
+
+        nameInput.addEventListener('input', function () {
+          clearFieldError('name');
+          hideSubmitError();
+        });
+        birthdayInput.addEventListener('change', function () {
+          clearFieldError('birthday');
+          hideSubmitError();
+        });
+        phoneInput.addEventListener('input', function () {
+          clearFieldError('phone');
+          hideSubmitError();
+        });
+        cardInput.addEventListener('input', function () {
+          clearFieldError('card');
+          hideSubmitError();
+        });
+        cardInput.addEventListener('blur', function () {
+          var value = cardInput.value.replace(/\s+/g, '').toUpperCase();
+          if (value !== cardInput.value) {
+            cardInput.value = value;
+          }
+        });
+        remarkInput.addEventListener('input', function () {
+          updateRemarkCount();
+          clearFieldError('remark');
+          hideSubmitError();
+        });
+
+        var radios = document.querySelectorAll('input[name="gender"]');
+        for (var i = 0; i < radios.length; i++) {
+          radios[i].addEventListener('change', function () {
+            clearFieldError('gender');
+            hideSubmitError();
+          });
+        }
+      }
+
+      function init() {
+        state.c = getQueryParam('c');
+        state.t = getQueryParam('t');
+
+        birthdayInput.setAttribute('min', '1900-01-01');
+        birthdayInput.setAttribute('max', localTodayStr());
+        updateRemarkCount();
+        bindEvents();
+
+        // 缺少 c / t：直接提示链接无效，不发起任何接口请求
+        if (!state.c || !state.t) {
+          showInvalidLink();
+          return;
+        }
+
+        loadConfig();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

@@ -30,5 +30,8 @@ stop_one() { # pid_file label
   echo "[deploy] $label 已停止"
 }
 
-stop_one "$RUN_DIR/frontend.pid" "前端"
+if [[ -x "$DEPLOY_DIR/nginx.sh" ]]; then
+  "$DEPLOY_DIR/nginx.sh" stop || true
+fi
+stop_one "$RUN_DIR/frontend.pid" "旧前端"
 stop_one "$RUN_DIR/backend.pid" "后端"

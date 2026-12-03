@@ -907,6 +907,10 @@
             <if test="status!=null">
                 status=#{status.value},
             </if>
+            <!-- 预诊（待分诊 -> 待就诊）时补记签到时间，供大屏叫号按当天队列取号 -->
+            <if test="status!=null and status.value == 'registrationStatus_0'">
+                signed_date = IFNULL(signed_date, IFNULL(#{updateDate}, NOW())),
+            </if>
             <if test="updateDate!=null">
                 update_date=#{updateDate},
             </if>

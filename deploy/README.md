@@ -1,22 +1,25 @@
 # OpenHIS 云诊所 · 本机生产部署（macOS 原生）
 
-当前工程**不使用 Docker**：本机 MySQL + 自编译 jar + 自编译 dist + Node 静态服务器。
+当前工程**不使用 Docker**：本机 MySQL + 自编译 jar + 自编译 dist + **nginx HTTPS**。
 
 ```
-浏览器 http://127.0.0.1:7020
+浏览器 https://<本机内网IP>/   （默认 443；无 root 时降级 8443）
    │
-   ├── /            → deploy/frontend-server.js（Node16 静态服务器，托管 client/dist）
-   └── /api/**      → 反代（去掉 /api）→ gserver 127.0.0.1:7016（profile=prod）
-                                                  │
-                                                  └── MySQL 8  127.0.0.1:3306 / md_yzs
+   ├── /            → nginx 直接托管 client/dist（HTTPS，自签名/正式证书）
+   └── /api/**      → nginx 反代（去掉 /api）→ gserver 127.0.0.1:7016（profile=prod）
+                                                      │
+                                                      └── MySQL 8  127.0.0.1:3306 / md_yzs
 ```
 
 | 组件 | 进程 / 端口 | 说明 |
 | --- | --- | --- |
 | 后端 | `java -jar gserver…jar` :7016 | **profile=prod**，本地数据源覆盖，JDK8（`.runtime/jdk8`） |
-| 前端 | `node deploy/frontend-server.js` :7020 | 生产构建产物 `client/dist`，Node16（`.runtime/node16`） |
-| 数据库 | `mysqld` :3306 | 库 `md_yzs`，账号 `clinic / clinic123456` |
+| 前端 | `nginx` :443（无 root 时 :8443） | HTTPS + 托管 `client/dist` + `/api` 反代；证书自动生成 |
+| 数据库 | `mysqld` :3306 | 库 `md_yzs`，账号 `clinic / clinic123456`，**本次不改** |
 | RabbitMQ | 不连接 | 指向 127.0.0.1，当前业务未使用 |
+
+> 内网地址由脚本自动获取默认网卡 IP（当前 `192.168.50.118`），也可在 `deploy.env` 用 `LAN_IP` 指定。
+> 旧的 Node 静态服务器（`frontend-server.js`、7020）已不再启动，仅保留作本地回退。
 
 > **不再使用 Redis（2026-12 起）**：处方流水号改由 MySQL `sys_squence` 计数，院版 HIS token 改为进程内缓存，Shiro 会话仍在内存。部署不再需要 Redis 进程。
 
@@ -38,17 +41,20 @@
 ```bash
 cd /Users/kyo/code/openhis-clinic
 
-./deploy/start.sh          # 启动（已在跑则先停后起）
-./deploy/status.sh         # 状态
-./deploy/stop.sh           # 停止（不动 MySQL）
+./deploy/start.sh          # 启动后端 + nginx（交互终端会提示 sudo 密码以绑定 443）
+./deploy/status.sh         # 状态 + 访问地址
+./deploy/stop.sh           # 停止 nginx/后端（不动 MySQL）
 
 ./deploy/start.sh backend  # 只重启后端
-./deploy/start.sh frontend # 只重启前端
+./deploy/start.sh frontend # 只重启 nginx
+
+./deploy/nginx.sh status   # nginx 状态/证书/访问地址
+./deploy/nginx.sh restart  # 重启 nginx
 ```
 
-启动后自动冒烟：`GET /`、`POST /api/auth/token` 应返回 200。
+启动后自动冒烟：`GET https://<LAN_IP>/`、`POST /api/auth/token` 应返回 200。
 
-产物：`deploy/logs/{backend,frontend}.log`、`deploy/run/{backend,frontend}.pid`。
+产物：`deploy/logs/{backend,nginx-error,nginx-access}.log`、`deploy/run/{backend,nginx}.pid`。
 
 ---
 
@@ -72,6 +78,56 @@ EXTRA_ARGS='--spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 
 ---
 
+## HTTPS / nginx（443）
+
+### 启动方式
+
+- **推荐**：在终端执行 `./deploy/start.sh`。脚本启动后端后，会为 nginx 请求 `sudo` 密码并绑定 **443**；
+  后端仍以当前用户运行，不是 root。
+- 如果脚本在**无 TTY** 环境（Agent/launchd）运行，或当前用户没有 sudo 权限：
+  自动降级到 `FALLBACK_HTTPS_PORT`（默认 **8443**），保证内网可访问：
+  `https://192.168.50.118:8443/`。
+- 需要切回 443：在终端执行 `sudo ./deploy/nginx.sh start`（会停掉 8443 实例并监听 443），
+  或交互终端运行 `./deploy/start.sh` 输入 sudo 密码。
+
+> ⚠️ 不要用 `sudo ./deploy/start.sh` 整体启动：那会让**后端也以 root**运行。
+> 推荐在终端正常执行 `./deploy/start.sh`，脚本只对 nginx 这一步请求 sudo；
+> 后端已在运行时，也可以只执行 `sudo ./deploy/nginx.sh start`。
+
+### 证书（自动部署）
+
+- 首次启动自动生成自签名证书：`deploy/nginx/ssl/server.crt` / `server.key`
+  （SAN = **本机内网 IP** + `127.0.0.1` + `localhost` + 主机名；当前 IP：`192.168.50.118`）。
+- 内网 IP 变化或证书临近过期时，启动会**自动重新生成**。
+- 使用正式证书（域名/公网证书）时，在 `deploy/deploy.env` 设置：
+  ```bash
+  SSL_CERT=/path/to/fullchain.pem
+  SSL_KEY=/path/to/privkey.pem
+  ```
+  设置后不再生成本机自签名证书。
+- 自签名证书首次访问会有浏览器警告，手动信任即可：
+  - 本机：`sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain deploy/nginx/ssl/server.crt`
+  - 内网其他机器：首次访问点“继续访问”，或导入 `server.crt` 到系统信任。
+  - 微信内置浏览器对自签名证书较严格；手机端扫码建议配置正式证书或先用系统浏览器打开。
+
+### 内网访问
+
+- nginx 监听 `0.0.0.0`（IPv4），同一局域网机器访问 `https://192.168.50.118/`（或 `:8443`）。
+- macOS 首次运行 nginx 会弹“是否允许接受传入网络连接”，选择**允许**；
+  若未弹窗，到「系统设置 → 网络 → 防火墙」放行 nginx。
+- 二维码/大屏链接都使用**当前浏览器地址**（`location.origin`），用内网 IP 打开后台即可生成内网二维码。
+
+### 相关文件
+
+| 文件 | 说明 |
+| --- | --- |
+| `deploy/nginx/nginx.conf.template` | 站点配置模板（443 TLS、/api 反代、SPA 回退、静态缓存） |
+| `deploy/nginx.sh` | 证书生成/配置渲染/启动停止/状态 |
+| `deploy/run/nginx.conf` | 渲染后的实际配置（含当前 IP/端口/证书路径） |
+| `deploy/nginx/ssl/` | 自签名证书（已 gitignore） |
+
+---
+
 ## 重新构建产物
 
 ```bash
@@ -88,7 +144,7 @@ EXTRA_ARGS='--spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 | 文件 | 值 | 作用 |
 | --- | --- | --- |
 | `build/webpack.prod.conf.js` | DefinePlugin → `config/prod.env` | `NODE_ENV=production`，路由按 chunk 懒加载 |
-| `config/prod.env.js` | `BASE_API: "/api"` | 走同源反代（nginx 或 frontend-server.js） |
+| `config/prod.env.js` | `BASE_API: "/api"` | 走同源反代（nginx；`frontend-server.js` 仅遗留回退） |
 
 校验标准：dist ≈ 70 MB、367 个 JS chunk、`NODE_ENV:"production"`、bundle 内含 `"/api"`。
 
@@ -137,6 +193,51 @@ mysql -h 127.0.0.1 -uclinic -p md_yzs < Code/medical2.0/back/mysql/migrations/V2
 
 ---
 
+## 扫码登记与大屏叫号
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| 患者扫码登记 | `/static/h5/appointment/index.html?c=<companyId>&t=<appointmentQrToken>` | 微信内打开；**当天登记提交后立即排号**，未来日期为预约（到店签到后自动排号） |
+| 候诊区大屏 | `/static/queue/board.html?c=<companyId>&token=<queueScreenToken>` | 电视/盒子浏览器全屏；3 秒轮询 + 中文语音播报；**右下角展示“微信扫码登记”二维码**；医生叫号无人时自动清空当前号 |
+| 医生叫号 | 登录 → 门诊 → 医生工作台 → 待就诊 | 顶部叫号条：叫下一位 / 重呼 / 过号 |
+| 二维码/令牌 | 登录 → 门诊 → 叫号大屏 | 大屏链接、预约二维码、语音测试、重置令牌 |
+
+升级数据库（幂等，可重复执行）：
+
+```bash
+mysql -h 127.0.0.1 -uclinic -p md_yzs < Code/medical2.0/back/mysql/migrations/V20261203_01__queue_ticket_and_menu.sql
+```
+
+迁移内容：`queue_ticket` 排队号表、「门诊/叫号大屏」菜单及角色授权、`sys_param_config` 唯一索引修正
+（原索引把 `config_name` 建成全局唯一，第二个诊所无法保存同名参数）。
+
+上线步骤：
+
+1. `./deploy/build-backend.sh` → `./deploy/build-frontend.sh` → `./deploy/start.sh`
+2. 用诊所管理员登录 → 门诊 → 叫号大屏 → 生成并复制「预约二维码」与「大屏链接」
+3. 电视/盒子打开大屏链接并全屏，点一次「开启语音播报」
+4. 打印张贴预约二维码；当天扫码登记会自动出号，未来日期预约到店签到后出号
+
+> HTTPS：前端静态页与 `/api/` 由 nginx 同域反代；`/static/h5/`、`/static/queue/` 由 nginx 直接返回真实文件。
+> 二维码/大屏链接都取**当前浏览器地址**（`location.origin`），所以请用 `https://<LAN_IP>/`（或 `:8443`）
+> 打开管理后台再生成二维码，内网手机扫码后访问的也是同一个内网地址。
+> 自签名证书首次访问需手动信任；微信内置浏览器对自签名证书较严格，正式使用建议配置 `SSL_CERT`/`SSL_KEY`。
+
+配置项（`sys_param_config`，按公司，叫号大屏页首次访问自动生成令牌）：
+
+| key | 默认 | 说明 |
+| --- | --- | --- |
+| `appointmentQrToken` | 随机 32 位 | 预约/登记二维码令牌 |
+| `appointmentMaxDays` | 14 | 可预约天数 |
+| `appointmentPerPhoneDaily` | 3 | 同手机号当日预约上限 |
+| `appointmentRequireSchedule` | false | 未来预约是否必须排班 |
+| `queueScreenToken` | 随机 32 位 | 大屏令牌（泄露后在叫号大屏页重置） |
+| `queueMaskName` | true | 大屏姓名脱敏 |
+| `queueVoiceEnabled` | true | 大屏默认语音 |
+| `queueRecentCount` | 3 | 每诊室最近叫号条数 |
+
+---
+
 ## 业务流程测试
 
 核心链路（登记 → 开方 → 收费、入库 → 开方占库存）有集成测试，详见
@@ -144,7 +245,7 @@ mysql -h 127.0.0.1 -uclinic -p md_yzs < Code/medical2.0/back/mysql/migrations/V2
 
 ```bash
 ./deploy/test-db.sh                        # 初始化独立测试库 md_yzs_test
-cd Code/medical2.0/back && mvn -B -ntp test # 32 个流程/功能用例
+cd Code/medical2.0/back && mvn -B -ntp test # 90 个流程/功能用例
 ```
 
 - 测试库 `md_yzs_test` 由 `deploy.sql` 初始化，与生产库 `md_yzs` 隔离
@@ -200,6 +301,10 @@ GRANT ALL PRIVILEGES ON md_yzs.* TO 'clinic'@'127.0.0.1';
 | 端口被占用 | 脚本会自动停掉 `deploy/run/*.pid` 记录的进程；其它程序占用请改 `deploy.env` |
 | 重启后 token 失效 | 会话在内存，重启后端需重新登录 |
 | 页面仍请求外部地址 | 检查 `client/dist` 是否重新构建：`./deploy/build-frontend.sh`；并确认浏览器未命中旧缓存 |
+| nginx 只监听 8443 不是 443 | 当前会话无 root；在终端执行 `sudo ./deploy/nginx.sh start`，或交互终端运行 `./deploy/start.sh` 输入 sudo 密码 |
+| 浏览器提示证书不受信任 | 自签名证书：本机导入 `deploy/nginx/ssl/server.crt`，或内网机器首次点“继续访问”；正式环境配置 `SSL_CERT`/`SSL_KEY` |
+| 内网其他机器访问不了 | 确认同一局域网；macOS 防火墙放行 nginx；`./deploy/status.sh` 查看访问地址与端口 |
+| 改了内网 IP 后证书报错 | 重启 nginx 会自动检测 IP 变化并重签证书：`./deploy/nginx.sh restart` |
 
 ---
 
@@ -209,7 +314,10 @@ GRANT ALL PRIVILEGES ON md_yzs.* TO 'clinic'@'127.0.0.1';
 - [ ] 更换 `deploy/deploy.env` 里的 `JWT_SECRET`（已随机生成，勿外泄）
 - [ ] 修改 MySQL `clinic` 账号密码，并同步 `deploy.env`
 - [ ] 已执行 `V20261202_01__recipel_code_rule.sql`（或用 `deploy/test-db.sh --keep` 应用迁移）
-- [ ] 对外提供服务时前置 HTTPS 反向代理（当前只监听 127.0.0.1，需自行加 nginx）
+- [ ] 已执行 `V20261203_01__queue_ticket_and_menu.sql`（扫码登记/大屏叫号；`reset-db.sh`/`test-db.sh` 会自动应用）
+- [ ] nginx HTTPS 已内置；**443 需要 sudo**：`sudo ./deploy/nginx.sh start`（无 root 时自动降级 8443）
+- [ ] 正式对外建议配置 `SSL_CERT` / `SSL_KEY`（替换自签名证书），并确认内网 IP 的 SAN
+- [ ] macOS 防火墙已放行 nginx；内网机器可访问 `https://<LAN_IP>/`
 - [ ] 关闭或限制 `/actuator/*` 暴露范围
 - [ ] 配置 `deploy/backups` 的定期备份与保留策略
 - [ ] 确认 `spring.hosconfig.enabled=false`（默认已关闭院版 HIS 外联）

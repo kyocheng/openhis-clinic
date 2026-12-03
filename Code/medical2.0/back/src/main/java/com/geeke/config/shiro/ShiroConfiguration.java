@@ -72,6 +72,11 @@ public class ShiroConfiguration {
         filterChainDefinitionMap.put("/static/**", "anon");
         filterChainDefinitionMap.put("/error", "anon");
 
+        // 患者扫码预约（H5 免登录，机构/令牌在业务层校验）
+        filterChainDefinitionMap.put("/appointment/**", "anon");
+        // 候诊区大屏看板（大屏令牌在业务层校验，不返回敏感信息）
+        filterChainDefinitionMap.put("/queue/board", "anon");
+
         // UReport 仅开放预览，设计器/保存/数据源配置必须登录
         filterChainDefinitionMap.put("/ureport/designer", "authc");
         filterChainDefinitionMap.put("/ureport/designer/**", "authc");

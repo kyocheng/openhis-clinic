@@ -116,6 +116,7 @@ public class RegistrationService extends CrudService<RegistrationDao, Registrati
 
     @Transactional(readOnly = false)
     public Registration wxSave(Registration entity) {
+        stampSignedDate(entity);
         if (StringUtils.isBlank(entity.getId())) {
             entity.preInsert();
             this.doInsert(entity);
@@ -129,6 +130,30 @@ public class RegistrationService extends CrudService<RegistrationDao, Registrati
             this.saveAction(this.createAction("updated", entity));
         }
         return entity;
+    }
+
+    /**
+     * 保存挂号信息。
+     *
+     * <p>现场登记时若直接进入“待就诊”，补记签到时间，保证大屏叫号能按当天队列取号。</p>
+     */
+    @Override
+    @Transactional(readOnly = false)
+    public Registration save(Registration entity) {
+        stampSignedDate(entity);
+        return super.save(entity);
+    }
+
+    /**
+     * 挂号进入“待就诊”且尚未签到过时，记录签到时间。
+     */
+    private void stampSignedDate(Registration entity) {
+        if (entity != null
+                && entity.getStatus() != null
+                && "registrationStatus_0".equals(entity.getStatus().getValue())
+                && entity.getSignedDate() == null) {
+            entity.setSignedDate(new Date());
+        }
     }
 
     @Transactional(readOnly = false)

@@ -5,6 +5,7 @@
         <div slot="header" class="aside-header">
           <span>今日就诊</span>
         </div>
+        <queue-call-bar @doctor-change="onQueueDoctorChange"></queue-call-bar>
         <el-row>
           <el-input placeholder="请输入患者姓名/联系方式/身份证号" v-model="SearchPatientInfo" class="input-with-select">
             <!-- <el-select v-model="select" slot="prepend" placeholder="请选择搜索方式" style="width:100px;">
@@ -3908,10 +3909,12 @@
   import {listSysParamConfigAll} from '@/api/sys/sysParamConfig';
   import {getLocalCurrentCompany} from "@/utils/auth";
   import moment from "moment";
+  import QueueCallBar from "@/views/queue/components/QueueCallBar.vue";
 
   export default {
     components: {
       UploadFile,
+      QueueCallBar,
     },
     name: "index",
     methods: {
@@ -5354,6 +5357,16 @@
         console.log("---------:" + this.TodayActiveName);
       },
       //获取待就诊患者列表
+      onQueueDoctorChange(doctorId) {
+        if (!doctorId || doctorId === this.queueDoctorId) {
+          return
+        }
+        this.queueDoctorId = doctorId
+        this.SearchPreModel.offset = 0
+        this.SearchAlreadyModel.offset = 0
+        this.GetPreparePatientList()
+        this.GetAlreadyPatientList()
+      },
       GetPreparePatientList() {
         let params = [{
           columnName: "company_id",
@@ -5368,7 +5381,7 @@
           {
             columnName: "doctor_id",
             queryType: "=",
-            value: this.UserId,
+            value: this.queueDoctorId || this.UserId,
           },
         ];
         if (this.SearchPatientInfo) {
@@ -5437,7 +5450,7 @@
           {
             columnName: "doctor_id",
             queryType: "=",
-            value: this.UserId,
+            value: this.queueDoctorId || this.UserId,
           },
         ];
         if (this.SearchPatientInfo) {
@@ -8617,6 +8630,8 @@
         TodayActiveName: "prepare",
         //今日待就诊患者列表
         PreparePatientList: [],
+        //叫号条选中的医生（医生本人=自己；管理员可切换）
+        queueDoctorId: null,
         //今日待就诊患者总数
         PreparePatientTotal: 0,
         //今日已就诊患者列表

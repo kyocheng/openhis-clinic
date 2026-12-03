@@ -20,7 +20,12 @@ import java.util.List;
  */
 @Mapper
 public interface RegistrationDao extends CrudDao<Registration> {
-    @Update("update registration set status = #{status},department_id=#{departmentId},doctor_id=#{doctorId} where id = #{id}")
+    /**
+     * 更新挂号状态；进入“待就诊”时补记签到时间（大屏叫号按签到日期取当天队列）。
+     */
+    @Update("update registration set status = #{status},department_id=#{departmentId},doctor_id=#{doctorId}," +
+            " signed_date = if(signed_date is null and #{status} = 'registrationStatus_0', now(), signed_date)" +
+            " where id = #{id}")
     int updateStatus(@Param("id") String id,@Param("status") String status,@Param("departmentId")String departmentId,@Param("doctorId")String doctorId);
 
     @Update("update registration set status = #{status},refund_registration_pay_type = #{refund_registration_pay_type}" +

@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.geeke.queue.dao.QueueTicketDao">
+
+    <!-- 叫号票平铺视图：票 + 挂号 + 患者 + 医生 + 科室 -->
+    <sql id="ticketVoColumns">
+        a.id AS "ticketId",
+        a.registration_id AS "registrationId",
+        a.company_id AS "companyId",
+        a.doctor_id AS "doctorId",
+        u.name AS "doctorName",
+        a.department_id AS "departmentId",
+        o.name AS "officeName",
+        p.name AS "patientName",
+        LPAD(a.ticket_no, 3, '0') AS "ticketNo",
+        a.status AS "status",
+        r.status AS "registrationStatus",
+        a.ticket_date AS "ticketDate",
+        a.call_time AS "callTime",
+        a.call_count AS "callCount",
+        r.signed_date AS "signedAt"
+    </sql>
+
+    <sql id="ticketVoJoins">
+        LEFT JOIN registration r ON r.id = a.registration_id
+        LEFT JOIN patient p ON p.id = r.patient_id
+        LEFT JOIN sys_user u ON u.id = a.doctor_id
+        LEFT JOIN clinic_office o ON o.id = r.department_id
+    </sql>
+
+    <sql id="ticketVoWhere">
+        a.company_id = #{companyId}
+        AND a.ticket_date = #{date}
+        AND a.del_flag = '0'
+        AND r.del_flag = '0'
+        AND r.status IN ('registrationStatus_0', 'registrationStatus_1')
+    </sql>
+
+    <select id="getEntity" resultType="com.geeke.queue.entity.QueueTicket">
+        SELECT
+            a.id AS "id",
+            a.company_id AS "company.id",
+            a.department_id AS "department.id",
+            a.doctor_id AS "doctor.id",
+            a.registration_id AS "registrationId",
+            a.ticket_date AS "ticketDate",
+            a.ticket_no AS "ticketNo",
+            a.status AS "status",
+            a.call_time AS "callTime",
+            a.call_count AS "callCount",
+            a.create_by AS "createBy",
+            a.create_date AS "createDate",
+            a.update_by AS "updateBy",
+            a.update_date AS "updateDate",
+            a.del_flag AS "delFlag"
+        FROM queue_ticket a
+        WHERE a.id = #{id}
+    </select>
+
+    <select id="getEntityByRegistrationId" resultType="com.geeke.queue.entity.QueueTicket">
+        SELECT
+            a.id AS "id",
+            a.company_id AS "company.id",
+            a.department_id AS "department.id",
+            a.doctor_id AS "doctor.id",
+            a.registration_id AS "registrationId",
+            a.ticket_date AS "ticketDate",
+            a.ticket_no AS "ticketNo",
+            a.status AS "status",
+            a.call_time AS "callTime",
+            a.call_count AS "callCount",
+            a.create_by AS "createBy",
+            a.create_date AS "createDate",
+            a.update_by AS "updateBy",
+            a.update_date AS "updateDate",
+            a.del_flag AS "delFlag"
+        FROM queue_ticket a
+        WHERE a.registration_id = #{registrationId} AND a.del_flag = '0'
+        LIMIT 1
+    </select>
+
+    <select id="getVOById" resultType="com.geeke.queue.vo.QueueTicketVO">
+        SELECT <include refid="ticketVoColumns"/>
+        FROM queue_ticket a
+        <include refid="ticketVoJoins"/>
+        WHERE a.id = #{id}
+    </select>
+
+    <select id="listByDate" resultType="com.geeke.queue.vo.QueueTicketVO">
+        SELECT <include refid="ticketVoColumns"/>
+        FROM queue_ticket a
+        <include refid="ticketVoJoins"/>
+        WHERE
+        <include refid="ticketVoWhere"/>
+        ORDER BY a.doctor_id, a.ticket_no
+    </select>
+
+    <select id="currentForUpdate" resultType="com.geeke.queue.vo.QueueTicketVO">
+        SELECT <include refid="ticketVoColumns"/>
+        FROM queue_ticket a
+        <include refid="ticketVoJoins"/>
+        WHERE
+        <include refid="ticketVoWhere"/>
+        AND a.doctor_id = #{doctorId}
+        AND a.status = '1'
+        ORDER BY a.call_time DESC, a.ticket_no DESC
+        LIMIT 1 FOR UPDATE
+    </select>
+
+    <select id="firstWaitingForUpdate" resultType="com.geeke.queue.vo.QueueTicketVO">
+        SELECT <include refid="ticketVoColumns"/>
+        FROM queue_ticket a
+        <include refid="ticketVoJoins"/>
+        WHERE
+        <include refid="ticketVoWhere"/>
+        AND a.doctor_id = #{doctorId}
+        AND a.status = '0'
+        AND r.status = 'registrationStatus_0'
+        ORDER BY a.ticket_no
+        LIMIT 1 FOR UPDATE
+    </select>
+
+    <select id="maxNo" resultType="Integer">
+        SELECT IFNULL(MAX(ticket_no), 0)
+        FROM queue_ticket
+        WHERE company_id = #{companyId}
+          AND doctor_id = #{doctorId}
+          AND ticket_date = #{date}
+          AND del_flag = '0'
+    </select>
+
+    <insert id="insert">
+        INSERT INTO queue_ticket(
+            id, company_id, department_id, doctor_id, registration_id,
+            ticket_date, ticket_no, status, call_time, call_count,
+            create_by, create_date, update_by, update_date, del_flag
+        ) VALUES (
+            #{id},
+            #{company.id},
+            #{department.id},
+            #{doctor.id},
+            #{registrationId},
+            #{ticketDate},
+            #{ticketNo},
+            #{status},
+            #{callTime},
+            #{callCount},
+            #{createBy},
+            #{createDate},
+            #{updateBy},
+            #{updateDate},
+            #{delFlag}
+        )
+    </insert>
+
+    <update id="callTicket">
+        UPDATE queue_ticket
+        SET status = '1',
+            call_time = #{callTime},
+            call_count = call_count + 1,
+            update_by = #{operator},
+            update_date = #{callTime}
+        WHERE id = #{id} AND status IN ('0', '2') AND del_flag = '0'
+    </update>
+
+    <update id="recallTicket">
+        UPDATE queue_ticket
+        SET call_time = #{callTime},
+            call_count = call_count + 1,
+            update_by = #{operator},
+            update_date = #{callTime}
+        WHERE id = #{id} AND status = '1' AND del_flag = '0'
+    </update>
+
+    <update id="finishTicket">
+        UPDATE queue_ticket
+        SET status = '3',
+            update_by = #{operator},
+            update_date = #{now}
+        WHERE id = #{id} AND status = '1' AND del_flag = '0'
+    </update>
+
+    <update id="finishCurrent">
+        UPDATE queue_ticket
+        SET status = '3',
+            update_by = #{operator},
+            update_date = #{now}
+        WHERE company_id = #{companyId}
+          AND doctor_id = #{doctorId}
+          AND ticket_date = #{date}
+          AND status = '1'
+          AND del_flag = '0'
+    </update>
+
+    <update id="passTicket">
+        UPDATE queue_ticket
+        SET status = '2',
+            update_by = #{operator},
+            update_date = #{now}
+        WHERE id = #{id} AND status IN ('0', '1') AND del_flag = '0'
+    </update>
+
+    <select id="listQueueCandidates" resultType="com.geeke.outpatient.entity.Registration">
+        SELECT
+            r.id AS "id",
+            r.company_id AS "company.id",
+            r.doctor_id AS "doctor.id",
+            r.department_id AS "clinicOffice.id",
+            r.signed_date AS "signedDate",
+            r.create_date AS "createDate",
+            r.status AS "status.value",
+            r.overlook AS "overlook"
+        FROM registration r
+        LEFT JOIN queue_ticket t ON t.registration_id = r.id AND t.del_flag = '0'
+        WHERE r.company_id = #{companyId}
+          AND r.del_flag = '0'
+          AND r.status = 'registrationStatus_0'
+          AND r.overlook = '0'
+          AND r.doctor_id IS NOT NULL
+          AND DATE(r.signed_date) = #{date}
+          AND t.id IS NULL
+        ORDER BY r.signed_date, r.id
+    </select>
+
+    <select id="countAhead" resultType="int">
+        SELECT COUNT(*)
+        FROM queue_ticket a
+        INNER JOIN registration r ON r.id = a.registration_id
+        WHERE a.company_id = #{companyId}
+          AND a.doctor_id = #{doctorId}
+          AND a.ticket_date = #{date}
+          AND a.status = '0'
+          AND a.del_flag = '0'
+          AND r.del_flag = '0'
+          AND r.status = 'registrationStatus_0'
+          AND a.ticket_no &lt; #{ticketNo}
+    </select>
+
+    <select id="countWaiting" resultType="int">
+        SELECT COUNT(*)
+        FROM queue_ticket a
+        INNER JOIN registration r ON r.id = a.registration_id
+        WHERE a.company_id = #{companyId}
+          AND a.doctor_id = #{doctorId}
+          AND a.ticket_date = #{date}
+          AND a.status = '0'
+          AND a.del_flag = '0'
+          AND r.del_flag = '0'
+          AND r.status = 'registrationStatus_0'
+    </select>
+
+</mapper>

@@ -1,6 +1,41 @@
 
 <template>
   <div>
+    <!-- 当前叫号 + 候诊号码（医生主动叫号，大屏同步） -->
+    <el-row class="queue-strip-row">
+      <el-col :span="24">
+        <div class="queue-strip" :class="{ 'is-calling': !!queueCurrent }">
+          <span class="queue-strip-title">叫号</span>
+          <el-select
+            v-if="!queueCurrentUserIsDoctor"
+            v-model="queueDoctorId"
+            size="mini"
+            class="queue-doctor-select"
+            placeholder="选择医生"
+            @change="onQueueDoctorChange">
+            <el-option
+              v-for="doc in queueDoctors"
+              :key="doc.doctorId"
+              :label="doc.doctorName + (doc.waiting ? '（候诊' + doc.waiting + '）' : '')"
+              :value="doc.doctorId">
+            </el-option>
+          </el-select>
+          <span v-if="queueCurrent" class="queue-current">
+            当前 <b>{{ queueCurrent.ticketNo }}</b> {{ queueCurrent.patientName }}
+          </span>
+          <span v-else class="queue-idle">当前暂无叫号</span>
+          <span class="queue-waiting" v-if="queueWaiting > 0">
+            候诊 {{ queueWaiting }} 人
+            <span v-if="queueWaitingNos.length" class="queue-waiting-nos">（{{ queueWaitingNos.join('  ') }}）</span>
+          </span>
+          <span class="queue-actions">
+            <el-button size="mini" type="primary" @click="callNextPatient">叫下一位</el-button>
+            <el-button size="mini" v-if="queueCurrent" @click="recallCurrent">重呼</el-button>
+            <el-button size="mini" v-if="queueCurrent" @click="passCurrent">过号</el-button>
+          </span>
+        </div>
+      </el-col>
+    </el-row>
     <el-row :gutter="10" class="rowcrad">
       <el-col  :lg="6" :xs="12" :sm="6" v-if="TobeseenList.length>0">
         <el-card class="box-card" shadow="always">
@@ -13,9 +48,14 @@
             </div>
           </div>
         <div v-for="(item,index) in TobeseenList.slice(0, 3)" :key="index" class="text" >
-          <a  @click="skiptobeseen(item.patientId.id,'djz')"  class="cara1">{{ index + 1 }}. {{ item.patientId.name }} / {{ item.patientId.gender.name }} / {{ item.patientId.birthdayText }}岁</a>
-          <span class="cara2"><a @click="skiptobeseen(item.patientId.id,'djz')" >就诊</a>
-          <a @click="btnoverlook(item.id,'djz')"  style="margin-left:5px;">忽略</a></span></div>
+          <a  @click="skiptobeseen(item.patientId.id,'djz')"  class="cara1">
+            <span v-if="queueMap[item.id]" class="queue-no">{{ queueMap[item.id] }}</span>{{ index + 1 }}. {{ item.patientId.name }} / {{ item.patientId.gender.name }} / {{ item.patientId.birthdayText }}岁
+          </a>
+          <span class="cara2">
+            <a v-if="queueMap[item.id]" @click="callPatient(item)">叫号</a>
+            <a @click="skiptobeseen(item.patientId.id,'djz')" >就诊</a>
+            <a @click="btnoverlook(item.id,'djz')"  style="margin-left:5px;">忽略</a>
+          </span></div>
       </el-card>
       </el-col>
       <el-col  :lg="6" :xs="12" :sm="6" v-if="PatientchargeList.length>0">
@@ -107,6 +147,7 @@
   import WorkbenchForm from './workbenchForm'
   import MainUI from '@/views/components/mainUI'
   import { updateNotShowById } from '@/api/outpatient/recipelInfo'
+  import { getMyQueue, callNext, callRegistration, recallTicket, passTicket } from '@/api/queue'
   import History from '@/views/components/history'
   import {
     listdispensingPages,
@@ -139,6 +180,17 @@ return{
 
       //今日待就诊患者列表
       TobeseenList: [],
+
+      //今日叫号状态（支持医生/管理员切换医生）
+      queueDoctorId: null,
+      queueDoctorName: '',
+      queueDoctors: [],
+      queueCurrentUserIsDoctor: false,
+      queueCurrent: null,
+      queueTickets: [],
+      queueWaiting: 0,
+      queueWaitingNos: [],
+      queueTimer: null,
 
       //今日待就诊患者总数
       Totalsums: "",
@@ -306,7 +358,7 @@ this.selectpatientdjyjclist();
         {
           columnName: "doctor_id",
           queryType: "=",
-          value: this.UserId,
+          value: this.queueDoctorId || this.UserId,
         },
         {
           columnName: "overlook",
@@ -559,7 +611,7 @@ switch(values){
     this.Totalsums=0;
       this.TobeseenList=[];
       this.SearchPreModel.companyId=this.Company.id,
-        this.SearchPreModel.doctorid=this.UserId,
+        this.SearchPreModel.doctorid=this.queueDoctorId || this.UserId,
         this.SearchPreModel.status="registrationStatus_0",
         this.SearchPreModel.overlook="0",
 updateoverlockidlist(this.SearchPreModel).then((responseData)=>{
@@ -851,7 +903,7 @@ this.Totalsums=0;
         {
           columnName: "doctor_id",
           queryType: "=",
-          value: this.UserId,
+          value: this.queueDoctorId || this.UserId,
         },
         {
           columnName: "overlook",
@@ -968,6 +1020,120 @@ this.Totalsums=0;
           }
         }
       })
+    },
+    // ====== 医生叫号 ======
+    async loadMyQueue() {
+      try {
+        const res = await getMyQueue(this.queueDoctorId)
+        if (res.code == 100 && res.data) {
+          const data = res.data
+          const previousDoctorId = this.queueDoctorId
+          if (data.doctorId) {
+            this.queueDoctorId = data.doctorId
+          }
+          this.queueDoctorName = data.doctorName || ''
+          this.queueCurrentUserIsDoctor = !!data.currentUserIsDoctor
+          this.queueDoctors = data.doctors || []
+          this.queueCurrent = data.current || null
+          this.queueTickets = data.tickets || []
+          this.queueWaiting = data.waiting || 0
+          this.queueWaitingNos = data.waitingNos || []
+          // 管理员进入时后端会自动选一个有队列的医生，此时同步刷新待就诊列表
+          if (previousDoctorId !== this.queueDoctorId) {
+            this.GetPreparePatientList()
+          }
+        }
+      } catch (e) {
+        // 轮询失败静默处理，避免每 5 秒弹一次错误
+      }
+    },
+    onQueueDoctorChange() {
+      this.queueCurrent = null
+      this.queueTickets = []
+      this.queueWaiting = 0
+      this.queueWaitingNos = []
+      this.loadMyQueue()
+      this.GetPreparePatientList()
+    },
+    async callNextPatient() {
+      if (!this.queueDoctorId) {
+        await this.loadMyQueue()
+      }
+      if (!this.queueDoctorId) {
+        this.$message.warning('请选择医生后再叫号')
+        return
+      }
+      try {
+        const res = await callNext(this.queueDoctorId)
+        if (res.code == 100) {
+          const data = res.data || {}
+          if (data.empty) {
+            this.$message.warning('当前暂无待叫号患者，大屏已同步')
+          } else if (data.current) {
+            this.$message.success('正在叫号：' + data.current.ticketNo + ' ' + data.current.patientName)
+          }
+          this.loadMyQueue()
+          this.GetPreparePatientList()
+        } else {
+          this.showMessage(res)
+        }
+      } catch (e) {
+        this.outputError(e)
+      }
+    },
+    async callPatient(item) {
+      if (!item || !item.id) {
+        return
+      }
+      try {
+        const res = await callRegistration(item.id, this.queueDoctorId)
+        if (res.code == 100) {
+          this.$message.success('已叫号')
+          this.loadMyQueue()
+        } else {
+          this.showMessage(res)
+        }
+      } catch (e) {
+        this.outputError(e)
+      }
+    },
+    async recallCurrent() {
+      if (!this.queueCurrent || !this.queueCurrent.ticketId) {
+        return
+      }
+      try {
+        const res = await recallTicket(this.queueCurrent.ticketId)
+        if (res.code == 100) {
+          this.$message.success('已重呼')
+          this.loadMyQueue()
+        } else {
+          this.showMessage(res)
+        }
+      } catch (e) {
+        this.outputError(e)
+      }
+    },
+    async passCurrent() {
+      if (!this.queueCurrent || !this.queueCurrent.ticketId) {
+        return
+      }
+      try {
+        await this.$confirm('确认将该患者标记为过号吗？', '提示', {type: 'warning'})
+      } catch (e) {
+        return
+      }
+      try {
+        const res = await passTicket(this.queueCurrent.ticketId)
+        if (res.code == 100) {
+          this.$message.success('已过号，大屏已同步')
+          this.loadMyQueue()
+          this.GetPreparePatientList()
+        } else {
+          this.showMessage(res)
+        }
+      } catch (e) {
+        this.outputError(e)
+      }
     }
 },
 
@@ -983,6 +1149,18 @@ this.Totalsums=0;
     UserId() {
       return JSON.parse(sessionStorage.getItem("currentUser")).id;
     },
+    // 挂号id -> 排队号，用于待就诊列表展示
+    queueMap() {
+      const map = {}
+      const tickets = this.queueTickets || []
+      for (let i = 0; i < tickets.length; i++) {
+        const ticket = tickets[i] || {}
+        if (ticket.registrationId) {
+          map[ticket.registrationId] = ticket.ticketNo
+        }
+      }
+      return map
+    },
   },
   mounted(){
     //   this.GetPreparePatientList();
@@ -993,7 +1171,14 @@ this.Totalsums=0;
     // this.selectpatientdjyjclist();
     this.loadlist();
     this.initReviewList();
-
+    this.loadMyQueue();
+    this.queueTimer = setInterval(this.loadMyQueue, 5000);
+  },
+  beforeDestroy() {
+    if (this.queueTimer) {
+      clearInterval(this.queueTimer);
+      this.queueTimer = null;
+    }
   },
 }
 </script>
@@ -1008,6 +1193,61 @@ this.Totalsums=0;
 </style>
 
 <style>
+.queue-strip-row {
+  margin-top: 10px;
+}
+.queue-strip {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  font-size: 14px;
+  color: #606266;
+}
+.queue-strip.is-calling {
+  border-color: #409eff;
+  background: #ecf5ff;
+}
+.queue-doctor-select {
+  width: 170px;
+  margin-right: 12px;
+}
+.queue-strip-title {
+  font-weight: 600;
+  color: #303133;
+  margin-right: 12px;
+}
+.queue-current b {
+  color: #409eff;
+  font-size: 20px;
+  font-family: Menlo, Consolas, monospace;
+  margin: 0 4px;
+}
+.queue-waiting {
+  margin-left: 16px;
+  color: #909399;
+}
+.queue-waiting-nos {
+  color: #606266;
+}
+.queue-actions {
+  margin-left: auto;
+}
+.queue-no {
+  display: inline-block;
+  min-width: 36px;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #409eff;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+  line-height: 18px;
+  font-family: Menlo, Consolas, monospace;
+}
 
 .el-col {
     border-radius: 4px;
