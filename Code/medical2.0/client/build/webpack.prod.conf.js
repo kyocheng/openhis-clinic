@@ -68,7 +68,7 @@ const webpackConfig = merge(baseWebpackConfig, {
         : config.build.index,
       template: 'index.html',
       inject: true,
-      favicon:'src/assets/images/favicon.ico',
+      favicon:'src/assets/brand/favicon.ico',
       minify: {
         removeComments: true,
         collapseWhitespace: true,

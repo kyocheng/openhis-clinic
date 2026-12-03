@@ -367,7 +367,7 @@
                           <div v-for="(item,index) in allMember" :key="index" style="padding:5px">
                             <el-tag>{{ item.memberName }}</el-tag>
                           </div>
-                          <img slot="reference" src="../../../assets/images/vip.png" style="width:25px;height:25px"/>
+                          <img slot="reference" src="../../../assets/brand/vip.svg" style="width:25px;height:25px"/>
                         </el-popover>
                       </div>
 
@@ -1495,6 +1495,7 @@
 </template>
 
 <script>
+  import brand from "@/config/brand";
   import {listDrugPage, listAllStock} from "@/api/stock/drug";
   import {saveTollTollInfo} from "@/api/toll/tollInfo";
   import {listRegistrationPages} from "@/api/outpatient/registration";
@@ -2298,7 +2299,7 @@
             index
           );
           arr[index].onload = () => {
-            arr[index].document.title = "新致云诊所"
+            arr[index].document.title = brand.name
           }
         });
       },

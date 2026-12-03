@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OpenHIS 云诊所 · 本地服务状态（后端 + nginx HTTPS + MySQL）
+# 把脉云诊所 · 本地服务状态（后端 + nginx HTTPS + MySQL）
 #
 set -euo pipefail
 
@@ -33,7 +33,7 @@ show() { # pid_file label port
   fi
 }
 
-echo "OpenHIS 本地部署状态"
+echo "把脉云诊所本地部署状态"
 show "$RUN_DIR/backend.pid" "后端" "$BACKEND_PORT"
 
 if [[ -x "$DEPLOY_DIR/nginx.sh" ]]; then

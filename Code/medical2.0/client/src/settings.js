@@ -2,7 +2,7 @@
  * 系统界面设置
  */
 module.exports = {
-  title: 'Jeeke demo',
+  title: '把脉云诊所',
   /**
    * @type {string} up-down-dark | up-down-light | left-right-dark | left-right-light
    * @description 主题风格 style

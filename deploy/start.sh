@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OpenHIS 云诊所 · 本地一键启动
+# 把脉云诊所 · 本地一键启动
 #
 # 组件：
 #   MySQL 8（本机 3306，库 md_yzs，账号 clinic/clinic123456）

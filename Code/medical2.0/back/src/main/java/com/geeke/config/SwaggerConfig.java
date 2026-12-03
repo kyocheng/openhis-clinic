@@ -24,8 +24,8 @@ public class SwaggerConfig {
 
     private ApiInfo apiInfo(){
         return new ApiInfoBuilder()
-                .title("诊所系统")
-                .description("powered by 新致")
+                .title("把脉云诊所")
+                .description("诊所管理系统")
                 .version("1.0")
                 .build();
     }

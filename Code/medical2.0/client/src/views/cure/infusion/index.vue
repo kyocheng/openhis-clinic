@@ -991,6 +991,7 @@
 </template>
 
 <script>
+import brand from "@/config/brand";
 import { listDrugPage, listAllStock } from "@/api/stock/drug";
 import { saveTollTollInfo } from "@/api/toll/tollInfo";
 import { listRegistrationPages } from "@/api/outpatient/registration";
@@ -1563,7 +1564,7 @@ export default {
           index
         );
         arr[index].onload=()=>{
-          arr[index].document.title = "新致云诊所"
+          arr[index].document.title = brand.name
         }
       });
     },

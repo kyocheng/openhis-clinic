@@ -259,7 +259,7 @@
           >
             <a class="personal-link">
               <img v-if="userHeader" :src="userHeader" alt="" />
-              <img v-else src="../../../assets/images/personal_avatar.jpeg" alt="" />
+              <img v-else src="../../../assets/brand/avatar-default.svg" alt="" />
               <span
                 class="username"
                 :style="{
@@ -317,7 +317,6 @@ import {
 import { routerTree, handleFamily } from "@/utils/routerTree";
 import {getUserIndateWarning} from "@/api/admin/router";
 
-import backImg from "@/assets/images/KCI8nCoKFf.jpg";
 
 const _import = require("@/router/_import_" + process.env.NODE_ENV);
 import axios from 'axios'

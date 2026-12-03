@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OpenHIS 云诊所 · nginx / HTTPS 管理
+# 把脉云诊所 · nginx / HTTPS 管理
 #
 # 功能：
 #   - 自动获取本机内网 IP（也可在 deploy.env 里用 LAN_IP 指定）
@@ -163,7 +163,7 @@ ensure_cert() {
   # 3) 自动生成本机自签名证书
   info "生成自签名证书（CN=${LAN_IP}，SAN=$LAN_IP/127.0.0.1/localhost${HOST_NAME:+/$HOST_NAME}）"
   local tmp alt_dns
-  tmp="$(mktemp -t openhis-cert.XXXXXX)"
+  tmp="$(mktemp -t clinic-cert.XXXXXX)"
   alt_dns="DNS.1 = localhost"
   if [[ -n "$HOST_NAME" ]]; then
     alt_dns="$alt_dns"$'\n'"DNS.2 = $HOST_NAME"

@@ -251,7 +251,7 @@
                                style="padding: 5px">
                             <el-tag>{{ item.memberName }}</el-tag>
                           </div>
-                          <img slot="reference" src="../../../assets/images/vip.png"
+                          <img slot="reference" src="../../../assets/brand/vip.svg"
                                style="width: 25px; height: 25px"/>
                         </el-popover>
                       </div>
@@ -3847,6 +3847,7 @@
 </template>
 
 <script>
+  import brand from "@/config/brand";
   import {
     listDictItemAll
   } from "@/api/sys/dictItem";
@@ -5321,7 +5322,7 @@
           );
 
           arr[index].onload = () => {
-            arr[index].document.title = "新致云诊所";
+            arr[index].document.title = brand.name;
           };
         });
       },

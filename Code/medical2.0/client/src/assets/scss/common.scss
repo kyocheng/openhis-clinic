@@ -313,21 +313,33 @@ body .el-table colgroup.gutter {
 }
 
 .el-loading-spinner {
-  background-image: url("~@/assets/images/loading2.gif");
-  background-repeat: no-repeat;
-  background-size: 40px;
+  background-image: none;
   margin-top: -50px!important;
   width: 100%;
   height: 100px;
-  background-position: center;
   top: 50%;
+}
+.el-loading-spinner::before {
+  content: "";
+  display: block;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto;
+  border: 3px solid rgba(1, 140, 183, 0.18);
+  border-top-color: #018cb7;
+  border-radius: 50%;
+  animation: brand-loading-spin 0.8s linear infinite;
+}
+@keyframes brand-loading-spin {
+  to { transform: rotate(360deg); }
 }
 .el-loading-spinner .circular {
   display: none;
 }
 
 .el-loading-spinner .el-loading-text {
-  margin: 85px 0px;
+  margin: 76px 0 0;
+  color: #0b3d4c;
 }
 
 // 用于解决表格最右横线问题

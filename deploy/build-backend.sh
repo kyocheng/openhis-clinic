@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OpenHIS 云诊所 · 重新构建后端 jar
+# 把脉云诊所 · 重新构建后端 jar
 #
 set -euo pipefail
 

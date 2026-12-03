@@ -1,4 +1,4 @@
-# OpenHIS 云诊所 · 部署总览（macOS 本机 / 腾讯云轻量）
+# 把脉云诊所 · 部署总览（macOS 本机 / 腾讯云轻量）
 
 | 模式 | 适用 | 入口 |
 | --- | --- | --- |
@@ -50,7 +50,7 @@
 ## 一键操作
 
 ```bash
-cd /Users/kyo/code/openhis-clinic
+cd <项目根目录>
 
 ./deploy/start.sh          # 启动后端 + nginx（交互终端会提示 sudo 密码以绑定 443）
 ./deploy/status.sh         # 状态 + 访问地址

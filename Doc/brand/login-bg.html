@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>把脉云诊所 · 登录背景</title>
+<style>
+  :root{
+    --primary:#018cb7;
+    --aqua:#8fd3e0;
+    --warm:#f2a65a;
+    --deep:#0b3d4c;
+  }
+  html,body{margin:0;padding:0;width:2560px;height:1440px;overflow:hidden;background:#eaf6f9}
+  .bg{
+    position:absolute;inset:0;
+    background:
+      radial-gradient(circle at 50% 47%, rgba(255,255,255,.92) 0 24%, rgba(255,255,255,0) 58%),
+      radial-gradient(circle at 84% 82%, rgba(191,227,236,.55) 0 12%, rgba(191,227,236,0) 46%),
+      linear-gradient(135deg,#f9fdfe 0%,#eaf7fa 42%,#d7eef4 100%);
+  }
+  .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55}
+  .b1{width:720px;height:720px;right:-180px;top:-220px;background:#c9ebf3}
+  .b2{width:560px;height:560px;left:-160px;bottom:-180px;background:#dff4f7}
+  .b3{width:420px;height:420px;left:44%;bottom:-260px;background:#f6e3cf;opacity:.35}
+
+  .rings{position:absolute;left:-120px;top:-150px;width:620px;height:620px}
+  .ring{position:absolute;border:2px solid rgba(1,140,183,.10);border-radius:50%}
+  .r1{inset:0}
+  .r2{inset:70px;border-color:rgba(1,140,183,.08)}
+  .r3{inset:140px;border-color:rgba(1,140,183,.06)}
+
+  .dots{
+    position:absolute;inset:0;
+    background-image:radial-gradient(rgba(11,61,76,.16) 1.1px, transparent 1.1px);
+    background-size:26px 26px;
+    opacity:.22;
+    -webkit-mask-image:radial-gradient(circle at 50% 46%, transparent 0 34%, #000 72%);
+    mask-image:radial-gradient(circle at 50% 46%, transparent 0 34%, #000 72%);
+  }
+
+  .pulse{position:absolute;left:0;top:61%;width:100%;height:220px;opacity:.55}
+  .pulse path{filter:drop-shadow(0 0 10px rgba(143,211,224,.55))}
+
+  .cross-art{position:absolute;right:120px;bottom:70px;width:520px;height:470px;opacity:.55}
+  .cross-art .halo{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(1,140,183,.12)}
+  .cross-art .halo2{position:absolute;inset:54px;border-radius:50%;border:2px solid rgba(1,140,183,.08)}
+  .pill-v{position:absolute;left:210px;top:80px;width:100px;height:310px;border-radius:50px;background:rgba(127,209,224,.28);transform:rotate(-12deg)}
+  .pill-h{position:absolute;left:90px;top:190px;width:310px;height:100px;border-radius:50px;background:rgba(127,209,224,.22);transform:rotate(-12deg)}
+  .dot-warm{position:absolute;left:118px;top:118px;width:26px;height:26px;border-radius:50%;background:var(--warm);opacity:.65}
+
+  .top-wash{position:absolute;left:0;top:0;width:100%;height:240px;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0))}
+  .bottom-wash{position:absolute;left:0;bottom:0;width:100%;height:220px;background:linear-gradient(0deg,rgba(255,255,255,.55),rgba(255,255,255,0))}
+</style>
+</head>
+<body>
+  <div class="bg"></div>
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+  <div class="rings"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div></div>
+  <div class="dots"></div>
+  <svg class="pulse" viewBox="0 0 2560 220" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 118 H620 l34 -18 26 58 30 -96 34 132 30 -76 24 22 H1140 l30 -12 24 36 28 -62 30 88 26 -50 20 14 H1780 l28 -20 24 40 30 -72 32 104 28 -62 22 18 H2560"
+          fill="none" stroke="#8fd3e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div class="cross-art">
+    <div class="halo"></div><div class="halo2"></div>
+    <div class="pill-v"></div><div class="pill-h"></div>
+    <div class="dot-warm"></div>
+  </div>
+  <div class="top-wash"></div>
+  <div class="bottom-wash"></div>
+</body>
+</html>

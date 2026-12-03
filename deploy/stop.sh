@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OpenHIS 云诊所 · 停止本地服务（不停止 MySQL）
+# 把脉云诊所 · 停止本地服务（不停止 MySQL）
 #
 set -euo pipefail
 

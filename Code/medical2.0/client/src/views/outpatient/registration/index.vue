@@ -615,6 +615,7 @@
 </template>
 
 <script>
+  import brand from "@/config/brand";
   import {validatenull} from "@/utils/validate";
   import {saveDiagnosis, getRegistrationId} from '@/api/outpatient/remoteDiagnosisTreatment';
   import {
@@ -1035,7 +1036,7 @@
       openRegistration(id) {
         let page = window.open(this.BASE_API + '/ureport/preview?_u=Newtouch:registration.ureport.xml&_t=0&registrationId=' + id)
         page.onload = () => {
-          page.document.title = "新致云诊所"
+          page.document.title = brand.name
         }
       },
       async refundRegistrationPayClick() {

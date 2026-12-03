@@ -1,50 +1,60 @@
-# 平台介绍
+# 把脉云诊所
 
-## 🏠【关于我们】
+给诊所把把脉。
 
-![天天开源](https://open.tntlinking.com/assets/logo-b-BzFUYaRU.png) 
+面向社区卫生服务站、村卫生室、各类民营诊所的门诊管理系统，覆盖预约登记、就诊、收费发药、报表查询和库存管理 5 个核心模块。支持本地化/SaaS 部署、二次开发与医保对接。
 
-天天开源致力于构建开放共赢的平台，推动安全高效的开源应用普及。我们始终秉持“开源、众包、共享”的理念，致力于为医疗、教育、中小企业等行业提供优质的开源解决方案。
+## 功能模块
 
-天天开源聚焦医疗、企业、教育三大行业信息化市场，现已发布OpenHIS、OpenCOM、OpenEDU系列开源软件产品。我们通过建立开源生态，联合生态伙伴共同打造创新行业协作模式，让数字化普惠、可信、安全。
+| 模块 | 内容 |
+| --- | --- |
+| 预约登记 | 预约、挂号、签到、退号、患者档案 |
+| 就诊 | 接诊、病历、处方、检验检查、诊疗执行、输液 |
+| 收费发药 | 收费、退费、折扣、发药、退药、会员卡 |
+| 报表查询 | 收费汇总/明细、医生工作量、药品销售、发药、库存估值 |
+| 库存管理 | 药品/材料、供应商、入库出库、盘点、效期与下限预警 |
 
-天天开源的前身是新致开源，最早于2022年6月发布OpenHIS开源医疗，于2023年6月发布OpenCOM开源企业。2025年7月，新致开源品牌升级为天天开源。我们将持续践行开源精神，期待成为全球开源生态的引领者。
+另有工作台、排班、叫号大屏、扫码登记、系统管理与权限等配套功能。
 
-了解我们：https://open.tntlinking.com/about?site=github
+## 技术栈
 
-## 💾【部署包下载】
+- 后端：Spring Boot 2.1、MyBatis、Shiro、MySQL 8、JDK 8
+- 前端：Vue 2、Vuex、Vue Router、Element UI 2.15
+- 部署：本机 MySQL + 编译 jar + nginx HTTPS（macOS 原生，不使用 Docker）
 
-请访问官网产品中心下载部署包：https://open.tntlinking.com/resource/productCenter?site=github
+## 本地部署
 
-## 📚【支持文档】
+```bash
+cd <项目根目录>
 
-技术文档：https://open.tntlinking.com/resource/openProductDoc?site=github
-（含演示环境、操作手册、部署手册、开发手册、常见问题等）
+./deploy/start.sh          # 启动后端 + nginx
+./deploy/status.sh         # 查看状态与访问地址
+./deploy/stop.sh           # 停止服务
+./deploy/nginx.sh status   # nginx/HTTPS 状态
+```
 
-产品介绍：https://open.tntlinking.com/resource/industryKnowledge?site=github
+- 部署细节、账号、证书、内网访问：[deploy/README.md](deploy/README.md)
+- 前端构建：`./deploy/build-frontend.sh`（Node 12）
+- 后端构建：`./deploy/build-backend.sh`（JDK 8 + Maven）
 
-操作教程：https://open.tntlinking.com/resource/operationTutorial?site=github
+## 文档
 
-沙龙回顾：https://open.tntlinking.com/resource/openSourceSalon#23?site=github
+- [业务流程与单元测试](Doc/业务流程与单元测试.md)
+- [代码分析与二次开发指南](Doc/代码分析与二次开发指南.md)
+- [扫码登记与大屏叫号](Doc/扫码登记与大屏叫号.md)
+- [安全与对外连接审查报告](Doc/安全与对外连接审查报告.md)
+- [品牌视觉源文件](Doc/brand/README.md)
 
-## 🤝【合作方式】
+## 源码结构
 
-产品服务价格：https://open.tntlinking.com/cost?site=github
-
-加入生态伙伴：https://open.tntlinking.com/ecology/becomePartner?site=github
-
-## 🤗【技术社区】
-
-请访问官网扫码加入技术社区交流：https://open.tntlinking.com/ecology/joinCommunity?site=github
-
-请关注公众号【天天开源软件】以便获得最新产品更新信息。
-
-# 项目介绍
-
-OpenHIS诊所系统是一款适用于社区卫生服务站、村卫生室、各类民营诊所的门诊管理系统，包含预约登记、就诊、收费发药、报表查询和库存管理5个核心模块。源码支持本地化/SaaS部署，支持二次开发及医保对接，支持与OpenHIS医院系统联合部署县域医共体。
-
-如需要其他产品源码，可访问天天开源官网。
-
+```
+Code/medical2.0/
+  back/    Spring Boot 后端
+  client/  Vue2 前端
+deploy/    本机部署脚本与 nginx 配置
+DB/        演示数据库基线
+Doc/       业务、开发、安全与品牌文档
+```
 
 ## 部署方式
 
@@ -55,3 +65,7 @@ OpenHIS诊所系统是一款适用于社区卫生服务站、村卫生室、各�
 
 腾讯云模式在 Mac 上执行 `./deploy/package-release.sh --build` 生成发布包，上传到轻量服务器后执行
 `sudo ./deploy/install.sh --domain <域名>`；服务器只装 JRE8 / MySQL / nginx，不需要 Maven/Node。
+
+## 许可
+
+请阅读仓库根目录的 `LICENSE` 与 `Code/medical2.0/LICENSE`。二次分发时请保留许可证与第三方许可声明。

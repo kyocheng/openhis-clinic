@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OpenHIS 云诊所 · 本地前端静态服务器
+ * 把脉云诊所 · 本地前端静态服务器
  *
  * 作用：
  *   1. 托管 Code/medical2.0/client/dist（生产构建产物）

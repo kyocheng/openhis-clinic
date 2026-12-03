@@ -84,6 +84,8 @@ import BookMark from './components/bookmark'
 
 import NavHeader from './components/header'
 import { isLightOrDark } from '@/utils/common'
+import brand from '@/config/brand'
+import brandLogo from '@/assets/brand/brand-logo.svg'
 import { getLocalRouters, getLocalSysSetting, getLocalCurrentUser } from '@/utils/auth'
 export default {
   extends: BaseUI,
@@ -313,10 +315,10 @@ export default {
     console.log(this.$router,'====');
     //连接websocket
     this.connectWebSocket()
-    let setting = getLocalSysSetting()
-    this.sysLogo = setting.sysLogo
+    let setting = getLocalSysSetting() || {}
+    this.sysLogo = setting.sysLogo || brandLogo
     // this.changeFavicon(setting.favicon)
-    this.changeWebTitle(setting.sysAbbrname)
+    this.changeWebTitle(setting.sysAbbrname || brand.name)
     this.doGetCurrentUsername();
     if(this.$store.getters.toPath){
       let routers = getLocalRouters()

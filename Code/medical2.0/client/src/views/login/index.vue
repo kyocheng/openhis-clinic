@@ -1,34 +1,28 @@
 <template>
-  <div
-    v-if="isLoaded"
-    class="login-container"
-    :class="sysData.loginLayout"
-    :style="{ backgroundImage: 'url(' + backImg + ')' }"
-  >
+  <div class="login-container" :class="sysData.loginLayout" :style="containerStyle">
     <div class="login-header">
-      <div class="login-logo">
-        <!-- <img :src="sysData.projectLogo" alt="" /> -->
+      <div class="login-brand">
+        <img class="brand-mark" :src="brandMark" alt="" aria-hidden="true" />
+        <div class="brand-copy">
+          <div class="login-title" :title="displayName">{{ displayName }}</div>
+          <div class="login-subtitle">{{ brand.slogan }}</div>
+        </div>
       </div>
-      <div class="login-title">
-        {{ sysData.sysName }}
-      </div>
-      <div class="login-right"></div>
     </div>
+
     <div class="login-form">
       <el-form
         class="form"
         :model="loginForm"
         :rules="rules"
         ref="loginForm"
-        autoComplete="on"
         label-position="left"
         @submit.native.prevent
       >
         <div class="login-body">
-          <h1 class="form-title">
-            <!-- <img :src="sysData.loginLogo" alt="" /> -->
-            诊所管理系统
-          </h1>
+          <img class="form-mark" :src="brandMark" alt="" aria-hidden="true" />
+          <h1 class="form-title">欢迎回来</h1>
+          <p class="form-subtitle">登录{{ displayName }}，开始今天的门诊</p>
           <el-alert
             class="login-error"
             v-show="isError"
@@ -41,12 +35,12 @@
             <el-input
               name="username"
               v-model="loginForm.username"
-              autoComplete="on"
-              autofocus="autofocus"
+              autocomplete="username"
+              autofocus
               placeholder="用户名"
+              prefix-icon="el-icon-user"
               @input="isError = false"
             >
-              <div class="login-username" slot="prepend"></div>
             </el-input>
           </el-form-item>
           <el-form-item prop="password">
@@ -54,16 +48,16 @@
               name="password"
               type="password"
               v-model.trim="loginForm.password"
+              autocomplete="current-password"
               placeholder="口令"
+              prefix-icon="el-icon-lock"
               @input="isError = false"
             >
-              <template slot="prepend"
-                ><div class="login-password"></div
-              ></template>
             </el-input>
           </el-form-item>
           <el-button
             type="primary"
+            class="login-submit"
             :loading="showLoading"
             @click.native.prevent="doLogin"
             native-type="submit"
@@ -71,20 +65,17 @@
           >
         </div>
       </el-form>
-      <div
-        class="graph"
-        :style="{ backgroundImage: 'url(' + sysData.loginGraph + ')' }"
-      ></div>
+      <div class="graph" :style="graphStyle"></div>
     </div>
 
-    <div class="footer">@Copyright 2021.08.12</div>
-
+    <div class="footer">{{ brand.name }} · {{ brand.product }}</div>
 
     <el-dialog
-      title="登陆提醒"
+      title="登录提醒"
       :visible.sync="dialogVisible"
-      width="40%"
+      width="420px"
       append-to-body
+      custom-class="login-clinic-dialog"
     >
       <p class="til">检测到当前账号绑定多个诊所，请选择需要登录的诊所</p>
       <ul>
@@ -117,22 +108,27 @@ import {
   setLocalPersonalTheme,
 } from "@/utils/auth";
 import { routerTree, handleFamily } from "@/utils/routerTree";
+import brand from "@/config/brand";
 
-import backImg from "@/assets/images/KCI8nCoKFf.jpg";
+import backImg from "@/assets/brand/login-bg.jpg";
+import loginSubBg from "@/assets/brand/login-panel.jpg";
+import brandMark from "@/assets/brand/brand-mark.svg";
+import brandLogo from "@/assets/brand/brand-logo.svg";
 
 const _import = require("@/router/_import_" + process.env.NODE_ENV);
+const LOGIN_LAYOUTS = ["simple-center", "left-graph", "right-graph"];
 
 export default {
   extends: BaseUI,
   data() {
     return {
-      backImg:backImg,
+      brand,
+      brandMark,
+      backImg,
+      loginSubBg,
       dialogVisible: false,
       firmList: [],
       firmIndex: 0,
-      isLoaded: false,
-      baseApi: process.env.BASE_API,
-      displayLoading: false,
       loginForm: {
         username: "",
         password: "",
@@ -143,19 +139,15 @@ export default {
         ],
         password: [{ required: true, message: "请输入口令", trigger: "blur" }],
       },
-      loginBg: require("../../assets/images/logbg.jpg"),
-      loginSubBg: require("../../assets/images/logsubbg.jpg"),
       sysData: {
-        sysName: "", // 系统名称
-        sysAbbrname: "", // 系统简称
-        loginBgcolor: "", // 登录页背景色
+        sysName: brand.name,
+        sysAbbrname: brand.name,
+        loginBgcolor: "",
         loginLayout: "simple-center",
-        projectLogo: "", // 项目logo
-        loginLogo: "", // 登录框logo
-        sysLogo: "", // 系统主页logo
-        favicon: "", // 网页顶部 favicon 图标
-        loginBg: "", // 登录页背景图
-        loginGraph: "", // 登录页配图
+        projectLogo: "",
+        loginLogo: "",
+        sysLogo: brandLogo,
+        favicon: "",
       },
       isError: false,
       loginError: "",
@@ -163,11 +155,24 @@ export default {
   },
   components: {},
   computed: {
-    ...Vuex.mapGetters(["showLoading", "settings"]),
-    styleObject() {
+    ...Vuex.mapGetters(["showLoading"]),
+    displayName() {
+      return this.sysData.sysName || brand.name;
+    },
+    containerStyle() {
       return {
-        "--active-color": this.settings.theme,
+        backgroundColor: this.sysData.loginBgcolor || "#eaf6f9",
+        backgroundImage:
+          "url(" +
+          this.backImg +
+          "), linear-gradient(135deg, #f7fcfd 0%, #dff1f5 100%)",
       };
+    },
+    graphStyle() {
+      if (this.sysData.loginLayout === "simple-center") {
+        return {};
+      }
+      return { backgroundImage: "url(" + this.loginSubBg + ")" };
     },
   },
   methods: {
@@ -175,38 +180,48 @@ export default {
       changeSetting: "settings/changeSetting",
     }),
 
+    preloadLoginBackground() {
+      if (typeof document === "undefined") {
+        return;
+      }
+      if (document.getElementById("brand-login-bg-preload")) {
+        return;
+      }
+      const link = document.createElement("link");
+      link.id = "brand-login-bg-preload";
+      link.rel = "preload";
+      link.as = "image";
+      link.href = this.backImg;
+      document.head.appendChild(link);
+    },
+    persistSysSetting() {
+      setLocalSysSetting(this.sysData);
+    },
     getSysSetting() {
-      // 登录页只读取公开的品牌信息（不含其他系统设置），且图片使用本地资源
+      // 登录页只读取公开的品牌信息；图片使用本地打包资源
       getLoginSetting()
         .then((response) => {
           if (response.code == 100 && response.data) {
-            let result = response.data;
-            this.sysData.sysName = result.sysName || "";
-            this.sysData.sysAbbrname = result.sysAbbrname || "";
+            const result = response.data;
+            const name = (result.sysName || "").trim();
+            const abbr = (result.sysAbbrname || "").trim();
+            this.sysData.sysName = name || brand.name;
+            this.sysData.sysAbbrname = abbr || this.sysData.sysName;
             this.sysData.loginBgcolor = result.loginBgcolor || "";
-            this.sysData.loginLayout = result.loginLayout || "simple-center";
-            setLocalSysSetting(this.sysData);
+            this.sysData.loginLayout =
+              LOGIN_LAYOUTS.indexOf(result.loginLayout) >= 0
+                ? result.loginLayout
+                : "simple-center";
+            this.persistSysSetting();
             this.changeWebTitle(this.sysData.sysAbbrname);
           }
-          this.sysData.loginGraph = this.loginSubBg;
-          this.isLoaded = true;
         })
-        .catch((error) => {
-          this.sysData.loginGraph = this.loginSubBg;
-          this.isLoaded = true;
+        .catch(() => {
+          // 品牌信息是增强项，失败时使用本地默认值，不影响登录
         });
     },
-    changeFavicon(icon) {
-      let link =
-        document.querySelector("link[rel*='Icon']") ||
-        document.createElement("link");
-      link.type = "image/x-icon";
-      link.rel = "Shortcut Icon";
-      link.href = icon;
-      document.getElementsByTagName("head")[0].appendChild(link);
-    },
     changeWebTitle(title) {
-      document.title = title;
+      document.title = title || brand.name;
     },
     login(id) {
       this.$store.dispatch("setLoading", true);
@@ -232,7 +247,10 @@ export default {
     async doLogin() {
       this.$refs["loginForm"].validate(async (valid) => {
         if (valid) {
-          const res = await getFirmList(this.loginForm.username,this.loginForm.password);
+          const res = await getFirmList(
+            this.loginForm.username,
+            this.loginForm.password
+          );
           setLocalCompanys(res);
           this.firmList = res;
           if (res.length > 1) {
@@ -250,7 +268,6 @@ export default {
         component: _import("home/index"),
         children: [...this.generateChildRouters()],
       };
-      // this.$router.addRoutes([indexRouter])
       this.$router.addRoute("/", indexRouter);
     },
     generateChildRouters() {
@@ -330,10 +347,6 @@ export default {
         }
       }
       this.$router.push("/");
-      /*      let redirect = decodeURIComponent(
-        this.$route.query.redirect || '/'
-      )
-      this.$router.push(redirect);*/
     },
     removeBlock(str) {
       if (str) {
@@ -368,38 +381,41 @@ export default {
     },
   },
   created: function () {
+    this.preloadLoginBackground();
+    this.changeWebTitle(brand.name);
+    // 先落一份本地品牌设置，保证设置接口异常时首页仍有 logo 与标题
+    this.persistSysSetting();
     this.getSysSetting();
   },
 };
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .til {
   margin: 0 auto;
 }
 ul {
   max-height: 200px;
-  overflow-y: scroll;
+  overflow-y: auto;
 }
 ul li {
   display: flex;
   justify-content: left;
   align-items: center;
-  padding: 0px 50px;
+  padding: 0 50px;
 }
 ul li p {
   margin-top: 10px;
-  margin-bottom: 2;
+  margin-bottom: 2px;
 }
 ul li p:nth-child(1) {
   width: 20px;
   height: 20px;
   border-radius: 50%;
   position: relative;
-  border: 1px solid #333;
+  border: 1px solid #9db3ba;
   margin-right: 20px;
 }
-
 ul li p:nth-child(1) span {
   width: 10px;
   height: 10px;
@@ -408,221 +424,208 @@ ul li p:nth-child(1) span {
   left: 50%;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: #409eff;
+  background: #018cb7;
 }
-</style>
-<style rel='stylesheet/scss' lang='scss' scoped>
+
 .login-container {
-  min-width: 1000px;
+  --brand-primary: #018cb7;
+  --brand-deep: #0b3d4c;
+  --brand-text: #12333d;
+  --brand-muted: #5f7a83;
+  --brand-mist: #eaf6f9;
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
+  overflow: auto;
+  background-color: var(--brand-mist);
   background-repeat: no-repeat;
   background-position: center;
   background-size: cover;
-  overflow: auto;
   z-index: 1001;
-  .login-header {
-    height: 100px;
-    min-width: 1000px;
-    width: 80%;
-    margin: 0 auto;
-    z-index: 1000;
-    box-sizing: border-box;
-    transition: all 0.5s ease;
-    .login-logo {
-      float: left;
-      margin: 0;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      img {
-        display: inline-block;
-        overflow: hidden;
-        height: 32px;
-      }
-    }
-    .login-title {
-      float: left;
-      padding-left: 20px;
-      font-weight: bold;
-      font-size: 24px;
-      color: #555;
-      line-height: 100px;
-      position: relative;
-      top: 5px;
-    }
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at 50% 46%,
+      rgba(255, 255, 255, 0.5) 0%,
+      rgba(255, 255, 255, 0) 58%
+    );
   }
+
+  .login-header {
+    position: relative;
+    z-index: 1;
+    height: 88px;
+    width: 88%;
+    max-width: 1600px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+  }
+
+  .login-brand {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    margin-right: 12px;
+    flex: none;
+  }
+
+  .brand-copy {
+    min-width: 0;
+  }
+
+  .login-title {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--brand-deep);
+    letter-spacing: 0.5px;
+    max-width: 60vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .login-subtitle {
+    margin-top: 3px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--brand-muted);
+  }
+
+  .login-form {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    border-radius: 16px;
+    background-color: #fff;
+    box-shadow: 0 24px 64px rgba(8, 59, 76, 0.16),
+      0 2px 8px rgba(8, 59, 76, 0.06);
+  }
+
+  .login-body {
+    padding: 38px 36px 34px;
+    text-align: center;
+  }
+
+  .form-mark {
+    display: block;
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 16px;
+  }
+
+  .form-title {
+    margin: 0 0 8px;
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--brand-deep);
+  }
+
+  .form-subtitle {
+    margin: 0 0 26px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--brand-muted);
+  }
+
+  .login-error {
+    margin-bottom: 12px;
+  }
+
   .el-input {
     width: 100%;
   }
+
   .el-button {
     width: 100%;
   }
-  .login-form {
-    position: absolute;
-    border-radius: 4px;
-    top: 50%;
-    left: 50%;
-    -webkit-box-shadow: 0 10px 40px rgba(1, 140, 183, 0.15);
-    box-shadow: 0 10px 40px rgba(1, 140, 183, 0.15);
+
+  .login-submit {
+    height: 44px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 15px;
+    letter-spacing: 3px;
+    background: linear-gradient(135deg, #0196c1 0%, #01749b 100%);
+    box-shadow: 0 10px 22px rgba(1, 140, 183, 0.22);
+
+    &:hover,
+    &:focus {
+      background: linear-gradient(135deg, #01a6d3 0%, #0180a9 100%);
+    }
+
+    &:active {
+      box-shadow: 0 6px 14px rgba(1, 140, 183, 0.25);
+    }
+  }
+
+  /deep/ .el-input__inner {
+    height: 44px;
+    line-height: 44px;
+    border-radius: 10px;
+    background: #f8fcfd;
+  }
+
+  /deep/ .el-input__prefix {
+    display: flex;
+    align-items: center;
+    color: #7f979f;
+  }
+
+  /deep/ .el-form-item {
+    margin-bottom: 18px;
+  }
+
+  /deep/ .el-alert {
+    border-radius: 10px;
+    text-align: left;
   }
 
   .footer {
-    font-size: 12px;
     position: absolute;
-    right: 20px;
-    bottom: 20px;
-    color: #fff;
+    left: 0;
+    right: 0;
+    bottom: 24px;
+    z-index: 1;
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    color: rgba(11, 61, 76, 0.55);
   }
 }
+
 .simple-center {
   .login-form {
-    width: 400px;
-    margin: 0 auto;
-    margin-top: -159px;
-    margin-left: -200px;
-    background-color: #fff;
-    .footer {
-      position: absolute;
-      color: #f5f5f5;
-      font-size: 14px;
-      bottom: -200px;
-      width: 100%;
-      text-align: center;
-    }
+    width: 420px;
+    max-width: calc(100vw - 40px);
+    transform: translate(-50%, -50%);
   }
-  .form-title {
-    font-size: 14px;
-    text-align: center;
-    margin-bottom: 50px;
-    img {
-      display: inline-block;
-      height: 28px;
-      overflow: hidden;
-    }
-  }
-  .login-body {
-    padding: 30px;
-    text-align: center;
-    .form-title {
-      font-size: 25px;
-    }
-    .profile-img {
-      width: 96px;
-      height: 96px;
-      margin: 0 auto 10px;
-      display: block;
-    }
-    .login-error {
-      position: relative;
-      font-size: 14px;
-      color: #f00;
-      margin-bottom: 5px;
-    }
-    .login-username {
-      width: 20px;
-      height: 20px;
-      margin: 0px -10px;
-      background-image: url("../../assets/images/user.png");
-    }
-    .login-password {
-      width: 20px;
-      height: 20px;
-      margin: 0px -10px;
-      background-image: url("../../assets/images/lock.png");
-    }
-  }
+
   .graph {
     display: none;
   }
 }
-.left-graph {
-  .login-form {
-    min-width: 1000px;
-    background-color: #fff;
-    /*width: 80%;*/
-    width: 1000px;
-    margin: 0 auto;
-    margin-top: -250px;
-    /*margin-left: -40%;*/
-    margin-left: -500px;
-    &:after {
-      content: "";
-      height: 0;
-      line-height: 0;
-      display: block;
-      visibility: hidden;
-      clear: both;
-    }
-    .footer {
-      position: absolute;
-      color: #f5f5f5;
-      font-size: 14px;
-      bottom: -50px;
-      width: 100%;
-      text-align: center;
-    }
-    .graph {
-      height: 100%;
-      margin-right: 450px;
-      background-position: center top;
-      background-size: 100%;
-      background-repeat: no-repeat;
-      min-height: 500px;
-      border-radius: 4px 0 0 4px;
-      overflow: hidden;
-    }
-    .form {
-      box-sizing: border-box;
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 450px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 500px;
-      .login-body {
-        width: 80%;
-        margin-top: -100px;
-        .form-title {
-          font-size: 14px;
-          text-align: center;
-          margin-bottom: 50px;
-          img {
-            display: inline-block;
-            height: 28px;
-            overflow: hidden;
-          }
-        }
-        .login-username {
-          width: 20px;
-          height: 20px;
-          margin: 0px -10px;
-          background-image: url("../../assets/images/user.png");
-        }
-        .login-password {
-          width: 20px;
-          height: 20px;
-          margin: 0px -10px;
-          background-image: url("../../assets/images/lock.png");
-        }
-      }
-    }
-  }
-}
+
+.left-graph,
 .right-graph {
   .login-form {
-    min-width: 1000px;
-    background-color: #fff;
-    /*width: 80%;*/
     width: 1000px;
-    margin: 0 auto;
+    min-width: 1000px;
     margin-top: -250px;
-    /*margin-left: -40%;*/
     margin-left: -500px;
+
     &:after {
       content: "";
       height: 0;
@@ -631,59 +634,125 @@ ul li p:nth-child(1) span {
       visibility: hidden;
       clear: both;
     }
-    .footer {
-      position: absolute;
-      color: #f5f5f5;
-      font-size: 14px;
-      bottom: -50px;
-      width: 100%;
-      text-align: center;
-    }
-    .graph {
-      height: 100%;
-      border-radius: 0 4px 4px 0;
-      margin-left: 450px;
-      background-position: center top;
-      background-size: 100%;
-      background-repeat: no-repeat;
-      min-height: 500px;
-      overflow: hidden;
-    }
-    .form {
-      box-sizing: border-box;
-      width: 450px;
-      float: left;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 500px;
-      .login-body {
-        width: 80%;
-        margin-top: -100px;
-        .form-title {
-          font-size: 25px;
-          text-align: center;
-          margin-bottom: 50px;
-          img {
-            display: inline-block;
-            height: 28px;
-            overflow: hidden;
-          }
-        }
-        .login-username {
-          width: 20px;
-          height: 20px;
-          margin: 0px -10px;
-          background-image: url("../../assets/images/user.png");
-        }
-        .login-password {
-          width: 20px;
-          height: 20px;
-          margin: 0px -10px;
-          background-image: url("../../assets/images/lock.png");
-        }
-      }
-    }
+  }
+
+  .graph {
+    height: 100%;
+    min-height: 500px;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    overflow: hidden;
+  }
+
+  .form {
+    position: absolute;
+    top: 0;
+    box-sizing: border-box;
+    width: 450px;
+    min-height: 500px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .login-body {
+    width: 80%;
+    padding: 0;
+    text-align: center;
+  }
+}
+
+.left-graph .login-form {
+  .graph {
+    margin-right: 450px;
+    border-radius: 16px 0 0 16px;
+  }
+
+  .form {
+    right: 0;
+  }
+}
+
+.right-graph .login-form {
+  .graph {
+    margin-left: 450px;
+    border-radius: 0 16px 16px 0;
+  }
+
+  .form {
+    left: 0;
+    float: left;
+  }
+}
+
+@media (max-width: 900px) {
+  .login-container .login-header {
+    height: 76px;
+  }
+
+  .login-container .login-title {
+    font-size: 19px;
+  }
+
+  .login-container .login-subtitle {
+    letter-spacing: 1px;
+  }
+}
+
+@media (max-width: 480px) {
+  .login-container .login-header {
+    height: 68px;
+    width: 92%;
+  }
+
+  .login-container .brand-mark {
+    width: 32px;
+    height: 32px;
+    margin-right: 9px;
+  }
+
+  .login-container .login-title {
+    font-size: 18px;
+  }
+
+  .login-container .login-body {
+    padding: 30px 22px 26px;
+  }
+
+  .login-container .form-title {
+    font-size: 22px;
+  }
+
+  .login-container .form-subtitle {
+    margin-bottom: 22px;
+    font-size: 12px;
+  }
+
+  .login-container .footer {
+    bottom: 16px;
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 680px) {
+  .simple-center .login-form {
+    top: 48%;
+  }
+
+  .simple-center .login-body {
+    padding-top: 28px;
+    padding-bottom: 26px;
+  }
+
+  .simple-center .form-mark {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 10px;
+  }
+
+  .simple-center .form-subtitle {
+    margin-bottom: 18px;
   }
 }
 </style>

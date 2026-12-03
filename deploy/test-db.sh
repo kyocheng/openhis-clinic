@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# OpenHIS 云诊所 · 初始化单元测试数据库 md_yzs_test
+# 把脉云诊所 · 初始化单元测试数据库 md_yzs_test
 #
 # 测试使用独立的 md_yzs_test（deploy.sql 生产基线），测试方法在事务内执行并回滚，
 # 不会污染 md_yzs。
