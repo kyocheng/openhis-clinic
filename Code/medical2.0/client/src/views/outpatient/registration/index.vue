@@ -284,7 +284,6 @@
                           class="btn1"
                           v-if="scope.row.status.value === 'registrationStatus_0' || scope.row.status.value === 'registrationStatus_5' || scope.row.status.name === ''"
                         >
-                          <span v-show="permission.edit" @click="applyForStudentExcel(scope.$index, scope.row)">远程诊疗&nbsp;</span>
                           <span @click="onEditRegistration(scope.$index, scope.row)">修改</span>
                           <el-popconfirm title="确定退号吗？" @confirm="chargeClick(scope.row)">
                             <span slot="reference">退号</span>
@@ -446,124 +445,6 @@
           <el-button type="primary" @click="signIn">确 定</el-button>
         </span>
           </el-dialog>
-          <!-- 远程诊疗申请 -->
-          <el-dialog
-            title="远程诊疗申请"
-            :visible.sync="applyForDialogVisible"
-            width="30%"
-            :before-close="handleClose">
-            <el-form
-              :model="bizFormModel"
-              :rules="formRules"
-              ref="registrationForm"
-              label-width="120px"
-              label-position="right"
-              style="marginTop: 10px"
-              class="edit-form"
-            >
-              <el-row>
-                <el-form-item label="医院名称" prop="hospital.OrganizeId">
-                  <el-select
-                    v-model="bizFormModel.hospital"
-                    @change="getks()"
-                    value-key="Name"
-                    filterable
-                    clearable
-                    placeholder="请选择医院"
-                    @clear="
-                    bizFormModel.hospital = {
-                      OrganizeId: null,
-                      Name: null,
-                    }
-                  "
-                  >
-                    <el-option
-                      v-for="hospital in this.selects_mechanism"
-                      :key="hospital.OrganizeId"
-                      :label="hospital.Name"
-                      :value="hospital"
-                    ></el-option>
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="患者姓名" prop="name">
-                  <el-input
-                    :disabled="true"
-                    v-model="bizFormModel.patientId.name"
-                  ></el-input>
-                </el-form-item>
-                <el-form-item label="性别" prop="gender.name">
-                  <el-input
-                    :disabled="true"
-                    v-model="bizFormModel.patientId.gender.name"
-                  ></el-input>
-                </el-form-item>
-                <el-form-item label="身份证号" prop="card">
-                  <el-input
-                    :disabled="true"
-                    v-model="bizFormModel.card"
-                  ></el-input>
-                </el-form-item>
-                <el-form-item label="诊疗科室" prop="clinicOffice">
-                  <el-select
-                    v-model="bizFormModel.clinicOffice"
-                    @change="getys()"
-                    value-key="ks"
-                    filterable
-                    clearable
-                    placeholder="请选择科室"
-                    @clear="
-                    bizFormModel.clinicOffice = {
-                      ks: null,
-                      ksmc: null,
-                    }
-                  "
-                  >
-                    <el-option
-                      v-for="clinicOffice in this.departments_List"
-                      :key="clinicOffice.ks"
-                      :label="clinicOffice.ksmc"
-                      :value="clinicOffice"
-                    ></el-option>
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="诊疗医生" prop="doctor">
-                  <el-select
-                    v-model="bizFormModel.doctor"
-                    value-key="ysgh"
-                    filterable
-                    clearable
-                    placeholder="请选择医生"
-                    @clear="
-                    bizFormModel.doctor = {
-                      ysgh: null,
-                      ysxm: null,
-                    }
-                  "
-                  >
-                    <el-option
-                      v-for="doctor in this.doctors_List"
-                      :key="doctor.ysgh"
-                      :label="doctor.ysxm"
-                      :value="doctor"
-                    ></el-option>
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="诊疗日期:" style="margin-right: 3px;">
-                  <el-date-picker
-                    v-model="bizFormModel.diagnosisTime"
-                    type="datetime"
-                    placeholder="选择日期时间"
-                    align="right"
-                    :picker-options="pickerOptions">
-                  </el-date-picker>
-                </el-form-item>
-              </el-row>
-            </el-form>
-            <span slot="footer" class="dialog-footer">
-          <el-button @click="applyForDialogVisible = false">取 消</el-button>
-          <el-button type="primary" @click="savedRequest">确 定</el-button>
-        </span>
-          </el-dialog>
         </el-tab-pane>
         <el-tab-pane label="预约分诊" name="yyfz">
           <el-row style="margin-top:40px;">
@@ -617,7 +498,6 @@
 <script>
   import brand from "@/config/brand";
   import {validatenull} from "@/utils/validate";
-  import {saveDiagnosis, getRegistrationId} from '@/api/outpatient/remoteDiagnosisTreatment';
   import {
     listRegistrationPage,
     getRegistrationById,
@@ -692,7 +572,6 @@
       return {
         longRange:{Data:"API.Manage",AppId:"Oh_Newtouch_Clinic"},
 
-        tokenData:null,
         ColumnWidth: 200,
         filerData: {
           pickerOptions: {
@@ -808,10 +687,8 @@
         departments_List: [], // 科室
         doctors_List: [], // 医生
         selects_doctor: [],
-        selects_mechanism: [],
         signDialogVisible: false,
         keys_department: 1, // el-cascader key
-        applyForDialogVisible: false, // 远程诊疗申请弹框变量
         formRules: {
 
           "hospital.Name": [
@@ -849,164 +726,6 @@
           this.$message.warning("请先进行预诊！")
         }
 
-      },
-
-      // 打开远程诊疗申请窗口
-      async applyForStudentExcel(index, row) {
-        await getRegistrationId(row.id).then((res) => {
-          if (res.data !== null) {
-            this.applyForDialogVisible = false
-            this.$message.warning("该用户已申请远程诊疗，请前往远程诊疗管理界面查看!")
-            this.getRegistrationList();
-          } else {
-            this.applyForDialogVisible = true
-          }
-        }).catch((error) => {
-          this.$message.error(error)
-        })
-        // 获取远程诊所token
-        await this.$axios.post('/token/Auth/GetAppFrienAuthToken',loginForm,config)
-          .then((response) => {
-            this.tokenData = response.data.BusData.data.Token
-          })
-          .catch(function (error) {
-            console.log(error);
-          });
-
-        // 获取远程诊所医院
-        await this.$axios.post('apis/SysOrg/GetOrgList',institution,{
-          headers: {
-            Authorization: "Bearer "+this.tokenData
-          }
-        })
-          .then((response) => {
-            this.bizFormModel.hospital = response.data.BusData.data
-            this.selects_mechanism = this.bizFormModel.hospital
-            console.log("11111111111111"+this.bizFormModel.hospital);
-            console.log("22222222222222"+this.selects_mechanism);
-          })
-          .catch(function (error) {
-            console.log(error);
-          });
-
-        // 获取远程诊所科室
-        await this.$axios.post('apis/Booking/GetOutpDepartment',{
-          Data: null,
-          OrganizeId: this.bizFormModel.hospital.OrganizeId,
-          AppId: "Oh_Newtouch_Clinic",
-          Timestamp: new Date()
-        },{
-          headers: {
-            Authorization: "Bearer "+this.tokenData
-          }
-        })
-          .then((response) => {
-            this.departments_List = response.data.BusData.data
-          })
-          .catch(function (error) {
-            console.log(error);
-          });
-
-        // 获取远程诊所医生
-        await this.$axios.post('apis/Booking/GetOutpDoctor',{
-            appId: "Oh_Newtouch_Clinic",
-            organizeId: this.bizFormModel.hospital.OrganizeId,
-            timestamp: new Date(),
-            data: {
-              ks:this.bizFormModel.clinicOffice.ks
-            }
-          },{
-          headers: {
-            Authorization: "Bearer "+this.tokenData
-          }
-        })
-          .then((response) => {
-            this.doctors_List = response.data.BusData.data
-          })
-          .catch(function (error) {
-            console.log(error);
-          });
-
-        await getRegistrationById(row.id)
-          .then((responseData) => {
-            if (responseData.code == 100) {
-              this.bizFormModel = responseData.data
-            } else {
-              this.showMessage(responseData);
-            }
-            this.resetLoad();
-          })
-          .catch((error) => {
-            this.outputError(error);
-          });
-      },
-      // 远程诊疗申请保存
-      savedRequest() {
-        this.bizFormModel.hospital = this.bizFormModel.hospital.Name
-        this.bizFormModel.hospitalId = this.bizFormModel.doctor.organizeId
-        this.bizFormModel.name = this.bizFormModel.patientId.name
-        this.bizFormModel.nameId = this.bizFormModel.patientId.id
-        this.bizFormModel.registrationId = this.bizFormModel.id
-        this.bizFormModel.gender = this.bizFormModel.patientId.gender.name
-        this.bizFormModel.department = this.bizFormModel.clinicOffice.ksmc
-        this.bizFormModel.departmentId = this.bizFormModel.clinicOffice.ks
-        this.bizFormModel.medic = this.bizFormModel.doctor.ysxm
-        this.bizFormModel.medicId = this.bizFormModel.doctor.ysgh
-        this.bizFormModel.status = '0'
-        this.bizFormModel.id = null
-        console.log(this.bizFormModel, '远程诊疗申请保存');
-        saveDiagnosis(this.bizFormModel).then((res) => {
-          if (res.code === "100") {
-            this.applyForDialogVisible = false
-            this.$message.success("保存成功！")
-            this.getRegistrationList();
-          } else {
-            this.$message.error("保存失败，请联系后台!")
-          }
-        }).catch((error) => {
-          this.$message.error(error)
-        })
-      },
-
-      getks(){
-        this.$axios.post('apis/Booking/GetOutpDepartment',{
-          Data: null,
-          OrganizeId: this.bizFormModel.hospital.OrganizeId,
-          AppId: "Oh_Newtouch_Clinic",
-          Timestamp: new Date()
-        },{
-          headers: {
-            Authorization: "Bearer "+this.tokenData
-          }
-        })
-          .then((response) => {
-            this.departments_List = response.data.BusData.data
-          })
-          .catch(function (error) {
-            console.log(error);
-          });
-      },
-
-      getys(){
-        // 获取远程诊所医生
-        this.$axios.post('apis/Booking/GetOutpDoctor',{
-          appId: "Oh_Newtouch_Clinic",
-          organizeId: this.bizFormModel.hospital.OrganizeId,
-          timestamp: new Date(),
-          data: {
-            ks:this.bizFormModel.clinicOffice.ks
-          }
-        },{
-          headers: {
-            Authorization: "Bearer "+this.tokenData
-          }
-        })
-          .then((response) => {
-            this.doctors_List = response.data.BusData.data
-          })
-          .catch(function (error) {
-            console.log(error);
-          });
       },
 
       rettonys(value) {

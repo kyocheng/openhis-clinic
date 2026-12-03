@@ -1,4 +1,5 @@
 // import Cookies from 'js-cookie'
+import { filterHiddenMenus } from '@/config/menuVisibility'
 
 const TokenKey = 'token'
 const CurrentUserKey = 'currentUser'
@@ -44,9 +45,10 @@ export function setLocalCompanys(Companys) {
   sessionStorage.setItem(CompanysKey, JSON.stringify(Companys))
 }
 
-// 获取登录用户的路由
+// 获取登录用户的路由（已剔除在 config/menuVisibility 中关闭的菜单）
 export function getLocalRouters() {
-  return JSON.parse(sessionStorage.getItem(RoutersKey))
+  const routers = JSON.parse(sessionStorage.getItem(RoutersKey))
+  return filterHiddenMenus(routers)
 }
 // 保存登录用户路由
 export function setLocalRouters(routers) {

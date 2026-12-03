@@ -719,12 +719,24 @@ updateoverlockidlist(this.searchjyjc).then((responseData)=>{
 },
 
 loadlist(){
-  let loadingInstance =  Loading.service({fullscreen: true });
+  const loadingInstance = Loading.service({ fullscreen: true });
+  // 统一跟踪本页的卡片请求：全部返回后立即关闭全屏遮罩（不再固定等待 2 秒）
+  const pending = [];
+  const track = (promise) => {
+    pending.push(Promise.resolve(promise).catch(() => null));
+    return promise;
+  };
+  let loadingClosed = false;
+  const closeLoading = () => {
+    if (loadingClosed) return;
+    loadingClosed = true;
+    loadingInstance.close();
+  };
   // this.setLoad()
 //待检验检查
  this.jyjclistcounts=[];
   this.jyjctotal=0;
-  listInspectionCheckPage(this.searchjyjc).then(responseData => {
+  track(listInspectionCheckPage(this.searchjyjc)).then(responseData => {
         if(responseData.code == 100) {
           console.info("jyjc:"+responseData);
           this.jyjclistcounts=responseData.data.rows;
@@ -752,7 +764,7 @@ this.patientdsylist.limit = 10;
       this.patientdsylist.infuseType=0;
       this.patientdsylist.patientName='';
       this.patientdsylist.patientCode='';
-      listdispensingPages(this.patientdsylist).then((responseData) => {
+      track(listdispensingPages(this.patientdsylist)).then((responseData) => {
         if (responseData.code == 100) {
           this.patientdsylistsums=responseData.data.total;
           responseData.data.rows.forEach((item)=>{
@@ -793,7 +805,7 @@ this.patientcuresum=0;
       this.patientcure.patientName=''
         this.patientcure.patientCode=''
 
-      listdispensingPages(this.patientcure).then((responseData) => {
+      track(listdispensingPages(this.patientcure)).then((responseData) => {
         if (responseData.code == 100) {
           this.patientcuresum=responseData.data.total;
           responseData.data.rows.forEach((item)=>{
@@ -833,7 +845,7 @@ this.patientQueryCondition.limit = 10;
       this.patientQueryCondition.status = "registrationStatus_1";
       this.patientQueryCondition.patientName=''
         this.patientQueryCondition.patientCode=''
-        listdispensingPages(this.patientQueryCondition).then((responseData) => {
+        track(listdispensingPages(this.patientQueryCondition)).then((responseData) => {
         if (responseData.code == 100) {
           this.Patientchargesum=responseData.data.total;
           responseData.data.rows.forEach((item)=>{
@@ -862,7 +874,7 @@ this.dispensingsum=0;
  this.PageRegistration.limit=10,
  this.PageRegistration.offset=0,
       this.PageRegistration.companyId=this.Company.id,
-      listdispensingPages(this.PageRegistration).then((responseData) => {
+      track(listdispensingPages(this.PageRegistration)).then((responseData) => {
         if (responseData.code == 100) {
           this.dispensingsum=responseData.data.total;
           console.info("count:"+responseData.data.length);
@@ -914,7 +926,7 @@ this.Totalsums=0;
 
       this.SearchPreModel.params = params;
       this.SearchPreModel.params[1].value = "registrationStatus_0";//待就诊
-      listSchedulesPage(this.SearchPreModel).then((responseData) => {
+      track(listSchedulesPage(this.SearchPreModel)).then((responseData) => {
         if (responseData.code == 100) {
           this.Totalsums = responseData.data.total;
 
@@ -936,9 +948,9 @@ this.Totalsums=0;
           this.PreparePatientList = responseData.data.rows;
         }
       });
-      setTimeout(() => {
-            loadingInstance.close();
-          }, 2000);
+      // 全部卡片请求结束即关闭遮罩；异常兜底 15 秒
+      Promise.all(pending).then(closeLoading);
+      setTimeout(closeLoading, 15000);
 
 // this.$nextTick(() => { // 以服务的方式调用的 Loading 需要异步关闭 loadingInstance.close();
 //  });

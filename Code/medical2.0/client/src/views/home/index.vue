@@ -97,133 +97,12 @@ export default {
       currentUsername: '',
       userId: currentUser.id,
 
-      webSocketUrl:process.env.WEB_SOCKET_URL,
-      websocket:null,
-      lockReconnect: false,//是否真正建立连接
-      timeout: 300 * 1000,//300秒一次心跳
-      timeoutObj:  null,//心跳心跳倒计时
-      serverTimeoutObj:  null,//心跳倒计时
-      timeoutNum:  null,//断开 重连倒计时
-    }
-  },
-  destroyed(){
-    //窗口销毁调用
-    if(this.websocket){
-      this.websocket.close()
     }
   },
   watch: {
 
   },
   methods: {
-    //连接webSocket
-    connectWebSocket(){
-      if(this.userId){
-        try {
-          if ('WebSocket' in window) {
-            this.websocket = new WebSocket(this.webSocketUrl+this.userId);
-            this.initWebSocket()
-          }
-        }catch (e) {
-          this.reconnect();
-          console.log(e)
-        }
-      }
-    },
-    //开启心跳
-    start(){
-      const self = this;
-      self.timeoutObj && clearTimeout(self.timeoutObj);
-      self.serverTimeoutObj && clearTimeout(self.serverTimeoutObj);
-      self.timeoutObj = setTimeout(function(){
-        //这里发送一个心跳，后端收到后，返回一个心跳消息，
-        if (self.websocket.readyState === 1) {//如果连接正常
-            self.websocket.send("heartCheck");
-        }else{//否则重连
-          self.reconnect();
-        }
-        self.serverTimeoutObj = setTimeout(function() {
-          //超时关闭
-          self.websocket.close();
-        }, self.timeout);
-      }, self.timeout)
-    },
-    //重置心跳
-    reset(){
-      clearTimeout(this.timeoutObj);
-      clearTimeout(this.serverTimeoutObj);
-      this.start();
-    },
-    //重新连接
-    reconnect() {
-      const that = this;
-      if(that.lockReconnect) {
-        return;
-      }
-      that.lockReconnect = true;
-      //没连接上会一直重连，设置延迟避免请求过多
-      that.timeoutnum && clearTimeout(that.timeoutnum); // 卸载定时器
-      that.timeoutnum = setTimeout(function () {
-        //新连接
-        that.connectWebSocket();
-        that.lockReconnect = false;
-      },20 * 1000);
-    },
-    //初始化webSocket
-    initWebSocket(){
-      //异常消息
-      this.websocket.onerror = this.setErrorMessage;
-      // //连接成功
-      this.websocket.onopen = this.setOnopenMessage;
-      //收到消息的回调
-      this.websocket.onmessage = this.setOnmessageMessage;
-      //连接关闭的回调
-      this.websocket.onclose = this.setOncloseMessage;
-    },
-    setOnopenMessage(){ //连接成功
-      console.log("连接成功");
-      this.start();
-    },
-    setOnmessageMessage(event){ //收到消息的回调
-      this.reset();
-      if("" === event.data){
-        return  false;
-      }
-      const {total,data} =  JSON.parse(event.data);
-      let that = this;
-      this.$store.dispatch('notices/SetNoticeTotal',Number(total));
-      if(total && Number(total) > 0){
-        this.$notify.closeAll();
-        this.$nextTick(()=>{
-          let message = "<div class='msg-box'><ul class='msg-list'>";
-          data.forEach((item) => {
-            message += "<li>" + item.title + "</li>";
-          });
-          message += "</ul></div>";
-          //"<div class='msg-box'><ul class='msg-list'><li>"+ data[0].noticeRecord.title +"</li></ul></div>"
-          this.$notify({
-            title: total+'条：未读消息通知',
-            duration: Number(total) * 1500,
-            position: 'bottom-right',
-            dangerouslyUseHTMLString: true,
-            message:message,
-            onClick:function(){
-              that.$refs.NavHeader.unreadNotice();
-            },
-          });
-        });
-      }
-    },
-    setOncloseMessage(){  //连接关闭的回调
-        console.log('连接关闭');
-        //重连
-        this.reconnect();
-    },
-    setErrorMessage(){  //连接异常
-        console.log("连接异常");
-        //重连
-        this.reconnect();
-    },
     ...Vuex.mapActions({
         showPanel: 'settings/showPanel',
     }),
@@ -312,9 +191,6 @@ export default {
     ...Vuex.mapGetters(['menus', 'breadcrumbItems', 'settings', 'sys'])
   },
   mounted() {
-    console.log(this.$router,'====');
-    //连接websocket
-    this.connectWebSocket()
     let setting = getLocalSysSetting() || {}
     this.sysLogo = setting.sysLogo || brandLogo
     // this.changeFavicon(setting.favicon)

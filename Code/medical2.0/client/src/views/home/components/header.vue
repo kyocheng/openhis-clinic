@@ -213,42 +213,6 @@
 
           </div>
 
-          <div class="messages" style="padding-left:20px">
-            <el-popover
-              placement="right"
-              width="500"
-              ref="popoverRef"
-              trigger="manual"
-            >
-              <tabSite ref="tabSite" />
-              <el-button
-                class="notice-tip"
-                :style="{
-                  color: isLight('headerColor')
-                    ? 'rgba(0, 0, 0, 0.65)'
-                    : 'rgba(255, 255, 255, .8)',
-                }"
-                type="text"
-                size="large"
-                icon="el-icon-bell"
-                ref="bntClick"
-                slot="reference"
-                @click="unreadNotice"
-              >
-                <el-badge
-                  :hidden="noticeTotal <= 0"
-                  style="position: absolute; top: 0; right: -10px"
-                  class="mark"
-                  :max="10"
-                  :value="noticeTotal"
-                ></el-badge>
-                  <span style="position:absolute;margin-top:20px;margin-left:-30px;font-size:10px;text-align:center;color:white;">
-                  信息
-                </span>
-              </el-button>
-            </el-popover>
-
-          </div>
           </div>
 
           <el-dropdown
@@ -300,7 +264,6 @@ import { getUserById } from '@/api/admin/user'
 import { getPhotoById } from "@/api/sys/sysSeting";
 import { logOut, getToken } from "@/api/auth";
 import { isLightOrDark } from "@/utils/common";
-import tabSite from "../../notice/noticeRecordSite/tabSite";
 import drugIndate from "../../components/drugIndate";
 import stuffIndate from "../../components/stuffIndate";
 import {
@@ -324,7 +287,7 @@ import axios from 'axios'
 export default {
 
   name: "NavHeader",
-  components: { tabSite,drugIndate,stuffIndate},
+  components: { drugIndate, stuffIndate },
   props: {
     isCollapse: Boolean,
     routers: Array,
@@ -335,7 +298,6 @@ export default {
       longRange:{Data:"API.Manage",AppId:"Oh_Newtouch_Clinic"},
       dialogVisible: false,
       limitNumber: 5,
-      noticeTotal: 0,
       drugIndateWarningTotal:0,
       stuffIndateWarningTotal:0,
       drugIndateWarning:false,
@@ -376,10 +338,6 @@ export default {
 
   },
   watch: {
-    //检查未读消息变化
-    "$store.state.notices.noticeTotal": function (val) {
-      this.noticeTotal = val;
-    },
     "$store.state.notices.drugIndateWarningTotal":function (val) {
       this.drugIndateWarningTotal = val+this.$store.state.notices.drugInventoryWarningTotal;
       this.$forceUpdate()
@@ -698,10 +656,6 @@ export default {
           this.limitNumber = 5;
         }
       });
-    },
-    unreadNotice() {
-      this.$refs.popoverRef.doToggle();
-      this.$refs.tabSite.onSearch();
     },
     ...Vuex.mapActions({
       getMenus: "menus/getMenus",
