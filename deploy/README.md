@@ -34,7 +34,7 @@
 
 > **不再使用 Redis（2026-12 起）**：处方流水号改由 MySQL `sys_squence` 计数，院版 HIS token 改为进程内缓存，Shiro 会话仍在内存。部署不再需要 Redis 进程。
 
-## 账号（DB/init.sql 南美重装）
+## 账号（back/mysql/init.sql 南美重装）
 
 | 账号 | 密码 | 身份 | 菜单 |
 | --- | --- | --- | --- |
@@ -46,9 +46,9 @@
 | `13900000005` | `000005` | 收费员01 | 登记、收费/退费 |
 | `13900000006` | `000006` | 药师01 | 药房发药/退药、库存查看 |
 
-> ⚠️ 以上是 `DB/init.sql` 南美重装后的初始口令，**上线前必须改**。
-> 旧的 `deploy.sql` / `Code/medical2.0/back/mysql/init.sql` 基线仍保留 `super/123456`、`system/123456`；
-> 南美重装请使用 `./deploy/reinstall-db-init.sh --yes`（只读 `DB/init.sql`），不要混用旧 `reset-db.sh --demo`。
+> ⚠️ 以上是 `back/mysql/init.sql` 南美重装后的初始口令，**上线前必须改**。
+> 旧的 `deploy.sql` 基线仍保留 `super/123456`、`system/123456`；
+> 南美重装请使用 `./deploy/reinstall-db-init.sh --yes`（只读 `back/mysql/init.sql`，不跑 migrations）。
 > 初始数据、模板、账号与维护说明见 [Doc/初始数据与模板体系.md](../Doc/初始数据与模板体系.md)。
 
 ---
@@ -310,24 +310,24 @@ GRANT ALL PRIVILEGES ON md_yzs.* TO 'clinic'@'127.0.0.1';
 >
 > 当前库 = 98 + 8 = **106 张表**（`his_zs_dist` 在 deploy.sql 内）。
 
-### 南美重装（DB/init.sql，数据唯一来源）
+### 南美重装（back/mysql/init.sql，数据唯一来源）
 
-南美社区卫生服务中心的初始数据只写在仓库根目录 `DB/init.sql` 末尾的「南美初始化 v1」段，
+南美社区卫生服务中心的初始数据只写在 `Code/medical2.0/back/mysql/init.sql` 末尾的「南美初始化 v1」段，
 包括：诊所/版本/角色/账号、34 个药品及批次库存、8 个诊疗项目、12 个病例模板、16 个处方模板、
 排班、参数、`queue_ticket` 等安装期 schema 补丁，以及 `super/system` 初始密码 `2026zs`。
 
 ```bash
-./deploy/reinstall-db-init.sh --yes             # 备份 → 停服 → 重建 md_yzs → 导入 DB/init.sql → 启动
+./deploy/reinstall-db-init.sh --yes             # 备份 → 停服 → 重建 md_yzs → 导入 back/mysql/init.sql → 启动
 ./deploy/reinstall-db-init.sh --yes --no-restart # 只重建库，不动服务
 ```
 
 - 这是**重装**，会 DROP + 重建 `md_yzs`；脚本自动备份到 `deploy/backups/`。
 - **不执行** `Code/medical2.0/back/mysql/migrations/*`；升级只发代码/前端/文档，不修改数据库。
-- 脚本从 `DB/init.sql` 的最后一个 `Current Database` 后截取业务段，过滤 `CREATE DATABASE`/`USE`，
+- 脚本从 `back/mysql/init.sql` 的最后一个 `Current Database` 后截取业务段，过滤 `CREATE DATABASE`/`USE`，
   因此不会导入 MySQL 系统库。
 - 重装后运行 `deploy/verify-nanmei-init.sql` 做只读校验；预期最后输出 `ALL CHECKS OK`。
-- 旧 `./deploy/reset-db.sh --yes --demo` 仍使用 `Code/medical2.0/back/mysql/init.sql`，
-  不会包含南美数据；南美请使用上面的重装脚本。
+- `./deploy/reset-db.sh --yes --demo` 也读取同一个 `back/mysql/init.sql`，会包含南美数据，
+  但它还会执行 `migrations/`；只想重装初始数据、不跑迁移时使用上面的 `reinstall-db-init.sh`。
 
 ---
 

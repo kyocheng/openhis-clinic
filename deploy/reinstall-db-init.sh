@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# 把脉云诊所 · 从 DB/init.sql 重装数据库（南美初始化数据）
+# 把脉云诊所 · 从 back/mysql/init.sql 重装数据库（南美初始化数据）
 #
 # 说明：
-#   - 唯一数据源：<repo>/DB/init.sql（含南美初始化段与安装期 schema 补丁）。
-#   - 这是“重装”，不是“升级”：会 DROP + 重建 md_yzs，再导入 DB/init.sql。
+#   - 唯一数据源：<repo>/Code/medical2.0/back/mysql/init.sql（含南美初始化段与安装期 schema 补丁）。
+#   - 这是“重装”，不是“升级”：会 DROP + 重建 md_yzs，再导入 back/mysql/init.sql。
 #   - 不执行 Code/medical2.0/back/mysql/migrations/*，不对已有库做增量升级。
 #   - 重装前自动备份；需要显式 --yes。
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$DEPLOY_DIR/.." && pwd)"
-DUMP="$ROOT_DIR/DB/init.sql"
+DUMP="$ROOT_DIR/Code/medical2.0/back/mysql/init.sql"
 BACKUP_DIR="$DEPLOY_DIR/backups"
 
 DB_HOST="${DB_HOST:-127.0.0.1}"
@@ -45,7 +45,7 @@ if (( ! CONFIRM )); then
   1. 备份 $DB_NAME 到 deploy/backups/；
   2. 停止本机后端/前端（除非 --no-restart）；
   3. DROP + 重建 $DB_NAME；
-  4. 从 DB/init.sql 导入业务段与南美初始化数据（不跑 migrations）；
+  4. 从 back/mysql/init.sql 导入业务段与南美初始化数据（不跑 migrations）；
   5. 授权 $DB_USER；
   6. 启动后端并运行 deploy/verify-nanmei-init.sql。
 
@@ -81,9 +81,9 @@ if (( RESTART )); then
 fi
 
 # ---------- 3) 提取业务段 ----------
-# DB/init.sql 前 930 行是 MySQL 系统库；最后一个 Current Database 之后才是业务表。
+# back/mysql/init.sql 前 930 行是 MySQL 系统库；最后一个 Current Database 之后才是业务表。
 START_LINE="$(grep -n 'Current Database' "$DUMP" | tail -1 | cut -d: -f1 || true)"
-[[ "$START_LINE" =~ ^[0-9]+$ ]] || die "无法定位 DB/init.sql 业务段"
+[[ "$START_LINE" =~ ^[0-9]+$ ]] || die "无法定位 back/mysql/init.sql 业务段"
 STAGE="$(mktemp)"
 trap 'rm -f "$STAGE"' EXIT
 {
@@ -106,7 +106,7 @@ info "重建数据库 $DB_NAME"
 mysql --protocol=TCP -h"$DB_HOST" -P"$DB_PORT" -u"$MYSQL_ROOT_USER" \
   -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\` DEFAULT CHARACTER SET utf8mb4;"
 
-info "导入 DB/init.sql 业务段 + 南美初始化段（不执行 migrations）"
+info "导入 back/mysql/init.sql 业务段 + 南美初始化段（不执行 migrations）"
 mysql --protocol=TCP -h"$DB_HOST" -P"$DB_PORT" -u"$MYSQL_ROOT_USER" \
   --default-character-set=utf8mb4 "$DB_NAME" <"$STAGE"
 
