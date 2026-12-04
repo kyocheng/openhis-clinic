@@ -4643,3 +4643,1183 @@ UNLOCK TABLES;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
 -- Dump completed on 2024-05-10 16:23:14
+-- ============================================================================
+-- 南美社区卫生服务中心 初始化 v1（安装期数据，只在重装导入 DB/init.sql 时执行）
+-- 说明：
+--   1. 本段只追加在 DB/init.sql 末尾；不通过 migrations，不对已有库升级。
+--   2. 先补当前代码需要的少量 schema（queue_ticket/patient_id/sync_id/WORKER_NODE 等），
+--      再写南美诊所、版本/角色/账号、药品/库存/排班/参数、病例/处方模板。
+--   3. super/system 初始密码在本段改为 2026zs。
+-- ============================================================================
+
+SET NAMES utf8mb4;
+
+-- ---------- 安装期 schema 兼容补丁（仅重装） ----------
+CREATE TABLE IF NOT EXISTS `queue_ticket` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `company_id` bigint NOT NULL COMMENT '诊所id',
+  `department_id` bigint DEFAULT NULL COMMENT '科室id',
+  `doctor_id` bigint NOT NULL COMMENT '医生id',
+  `registration_id` bigint NOT NULL COMMENT '挂号id',
+  `ticket_date` date NOT NULL COMMENT '排队日期',
+  `ticket_no` int NOT NULL COMMENT '当日该医生的排队号',
+  `status` varchar(1) NOT NULL DEFAULT '0' COMMENT '状态（0待叫 1已叫 2过号 3已就诊 4作废）',
+  `call_time` datetime DEFAULT NULL COMMENT '最近一次叫号时间',
+  `call_count` int NOT NULL DEFAULT '0' COMMENT '叫号次数（含重呼）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建者',
+  `create_date` datetime NOT NULL COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新者',
+  `update_date` datetime NOT NULL COMMENT '更新时间',
+  `del_flag` varchar(1) NOT NULL DEFAULT '0' COMMENT '删除标记（0：正常；1：删除）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_registration` (`registration_id`),
+  UNIQUE KEY `uk_no` (`company_id`,`doctor_id`,`ticket_date`,`ticket_no`),
+  KEY `idx_board` (`company_id`,`ticket_date`,`doctor_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=DYNAMIC COMMENT='叫号队列';
+
+CREATE TABLE IF NOT EXISTS `his_zs_dist` (
+  `dist_type_id` varchar(100) DEFAULT NULL,
+  `his_dist_value` varchar(100) DEFAULT NULL,
+  `zs_dist_value` varchar(100) DEFAULT NULL,
+  `type` varchar(100) DEFAULT NULL,
+  UNIQUE KEY `unique_zs_dist_value` (`zs_dist_value`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='院版字典对应诊所';
+
+SET @col_exists := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'recipetemplate' AND column_name = 'patient_id');
+SET @ddl := IF(@col_exists = 0, 'ALTER TABLE `recipetemplate` ADD COLUMN `patient_id` bigint DEFAULT NULL COMMENT ''患者id''', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @col_exists := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'drug' AND column_name = 'sync_id');
+SET @ddl := IF(@col_exists = 0, 'ALTER TABLE `drug` ADD COLUMN `sync_id` bigint DEFAULT NULL COMMENT ''同步的药品ID''', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @col_exists := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'cost_item' AND column_name = 'sync_id');
+SET @ddl := IF(@col_exists = 0, 'ALTER TABLE `cost_item` ADD COLUMN `sync_id` bigint DEFAULT NULL COMMENT ''同步的诊疗项目ID''', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @col_exists := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'stuff' AND column_name = 'sync_id');
+SET @ddl := IF(@col_exists = 0, 'ALTER TABLE `stuff` ADD COLUMN `sync_id` bigint DEFAULT NULL COMMENT ''同步的材料ID''', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @has_lower := (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'worker_node');
+SET @has_upper := (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'WORKER_NODE');
+SET @ddl := IF(@has_lower = 1 AND @has_upper = 0, 'RENAME TABLE `worker_node` TO `WORKER_NODE`', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @uk_exists := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'sys_param_config' AND index_name = 'uk_company_config');
+SET @ddl := IF(@uk_exists = 0, 'ALTER TABLE `sys_param_config` ADD UNIQUE KEY `uk_company_config` (`company_id`,`config_name`)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @old_uniq_exists := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'sys_param_config' AND index_name = 'sys_param_config_config_name_uindex');
+SET @ddl := IF(@old_uniq_exists > 0, 'ALTER TABLE `sys_param_config` DROP INDEX `sys_param_config_config_name_uindex`', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+INSERT INTO `sys_code_rule` (`id`,`code`,`name`,`rule_def`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120200001, 'recipel_code', '处方编号', '${biz.createDate?string(''yyyyMMdd'')}${seq?left_pad(6, "0")}', '年月日+6位日序号', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_code_rule` WHERE `code` = 'recipel_code');
+
+START TRANSACTION;
+
+-- ---------- 平台账号初始密码：2026zs（6 次迭代，UserRealm 兼容） ----------
+UPDATE `sys_user` SET `login_password` = 'd8e9188a1a8888a54de9f7d6e62cdf5a', `update_by` = 'system', `update_date` = NOW() WHERE `id` = 1000 AND `login_name` = 'super';
+UPDATE `sys_user` SET `login_password` = 'bb2e9bde1d8639384a237f08dba64c9d', `update_by` = 'system', `update_date` = NOW() WHERE `id` = 1001 AND `login_name` = 'system';
+
+-- ---------- 叫号大屏菜单 ----------
+SET @menu_parent := (SELECT `id` FROM `sys_router` WHERE `name` = '门诊' AND `parent_id` = 0 AND `del_flag` = '0' ORDER BY `id` LIMIT 1);
+INSERT INTO `sys_router` (`id`,`code`,`url`,`parent_id`,`ids`,`name`,`sort`,`can_permission`,`is_locked`,`properties`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120300000000001, 'queue/desk', 'queue/desk', @menu_parent, CONCAT('0.', @menu_parent, '.2026120300000000001.'), '叫号大屏', 120000, '1', '0',
+       '{"meta":{"requiresAuth":true},"cssClass":"people","component":"RouterView","nameFullPath":"门诊/叫号大屏"}', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE @menu_parent IS NOT NULL AND NOT EXISTS (SELECT 1 FROM `sys_router` WHERE `id` = 2026120300000000001);
+
+-- ---------- 父机构 / 南美诊所 / 专属版本 ----------
+INSERT INTO `org_company` (`id`,`parent_id`,`name`,`full_name`,`ids`,`code`,`sort`,`address_province`,`address_city`,`address_region`,`address`,`contact_name`,`phone_number`,`license_subject`,`file_id`,`version_id`,`is_institution`,`status`,`start_use_date`,`expire_date`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000000100, 0, '南美社区卫生服务中心（机构）', '南美社区卫生服务中心（机构）', '0.2026120400000000100.', 'NM-ORG', 0, '', '', '', '', NULL, '15800000001', '全科医疗科', NULL, 2026120400000000009, 1, 1, '2026-12-04 00:00:00', '2036-12-31 00:00:00', '社区卫生服务中心机构', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `org_company` WHERE `id` = 2026120400000000100);
+INSERT INTO `org_company` (`id`,`parent_id`,`name`,`full_name`,`ids`,`code`,`sort`,`address_province`,`address_city`,`address_region`,`address`,`contact_name`,`phone_number`,`license_subject`,`file_id`,`version_id`,`is_institution`,`status`,`start_use_date`,`expire_date`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2097952229740306433, 2026120400000000100, '南美社区卫生服务中心', '南美社区卫生服务中心', '0.2026120400000000100.2097952229740306433.', 'NM-001', 0, '', '', '', '', NULL, '15800000001', '全科医疗科', NULL, 2026120400000000009, 0, 1, '2026-12-04 00:00:00', '2036-12-31 00:00:00', '社区卫生服务中心全科门诊', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `org_company` WHERE `id` = 2097952229740306433);
+
+INSERT INTO `clinic_version` (`id`,`name`,`price`,`description`,`create_by`,`create_date`,`update_by`,`update_date`,`remarks`,`del_flag`,`role_id`,`code`,`company_id`)
+SELECT 2026120400000000009, '南美全科版', 0.0000, '社区卫生服务中心全科门诊', 'system', NOW(), 'system', NOW(), '南美专属', 0, 2026120400000000000, 'nanmei', NULL
+WHERE NOT EXISTS (SELECT 1 FROM `clinic_version` WHERE `id` = 2026120400000000009);
+
+-- ---------- 角色 ----------
+INSERT INTO `sys_role` (`id`,`company_id`,`code`,`name`,`is_locked`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`parent_id`)
+SELECT 2026120400000000000, 0, 'nanmei_version', '南美全科版', '0', '南美专属版本角色', 'system', NOW(), 'system', NOW(), '0', NULL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `id` = 2026120400000000000);
+INSERT INTO `sys_role` (`id`,`company_id`,`code`,`name`,`is_locked`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`parent_id`)
+SELECT 2026120400000000001, 2097952229740306433, 'admin', '诊所管理员', '0', '南美诊所管理员', 'system', NOW(), 'system', NOW(), '0', 2026120400000000000
+WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `id` = 2026120400000000001);
+INSERT INTO `sys_role` (`id`,`company_id`,`code`,`name`,`is_locked`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`parent_id`)
+SELECT 2026120400000000002, 2097952229740306433, 'doctor', '医生', '0', '南美医生', 'system', NOW(), 'system', NOW(), '0', NULL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `id` = 2026120400000000002);
+INSERT INTO `sys_role` (`id`,`company_id`,`code`,`name`,`is_locked`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`parent_id`)
+SELECT 2026120400000000003, 2097952229740306433, 'nurse', '护士', '0', '南美护士', 'system', NOW(), 'system', NOW(), '0', NULL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `id` = 2026120400000000003);
+INSERT INTO `sys_role` (`id`,`company_id`,`code`,`name`,`is_locked`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`parent_id`)
+SELECT 2026120400000000004, 2097952229740306433, 'cashier', '收费员', '0', '南美收费员', 'system', NOW(), 'system', NOW(), '0', NULL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `id` = 2026120400000000004);
+INSERT INTO `sys_role` (`id`,`company_id`,`code`,`name`,`is_locked`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`parent_id`)
+SELECT 2026120400000000005, 2097952229740306433, 'pharmacist', '药师', '0', '南美药师', 'system', NOW(), 'system', NOW(), '0', NULL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_role` WHERE `id` = 2026120400000000005);
+
+-- ---------- 版本角色：全部有效路由/资源（保证管理员有完整菜单） ----------
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_router_permission`);
+INSERT INTO `sys_router_permission` (`id`,`role_id`,`router_id`) SELECT @perm_id := @perm_id + 1, 2026120400000000000, `id` FROM `sys_router` WHERE `del_flag` = '0' AND NOT EXISTS (SELECT 1 FROM `sys_router_permission` p WHERE p.`role_id` = 2026120400000000000 AND p.`router_id` = `sys_router`.`id`);
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_resource_permission`);
+INSERT INTO `sys_resource_permission` (`id`,`role_id`,`resource_id`) SELECT @perm_id := @perm_id + 1, 2026120400000000000, `id` FROM `sys_resource` WHERE `del_flag` = '0' AND `is_locked` = '0' AND NOT EXISTS (SELECT 1 FROM `sys_resource_permission` p WHERE p.`role_id` = 2026120400000000000 AND p.`resource_id` = `sys_resource`.`id`);
+
+-- 诊所管理员角色复制版本角色全部权限
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_router_permission`);
+INSERT INTO `sys_router_permission` (`id`,`role_id`,`router_id`) SELECT @perm_id := @perm_id + 1, 2026120400000000001, `router_id` FROM `sys_router_permission` WHERE `role_id` = 2026120400000000000 AND NOT EXISTS (SELECT 1 FROM `sys_router_permission` p WHERE p.`role_id` = 2026120400000000001 AND p.`router_id` = `sys_router_permission`.`router_id`);
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_resource_permission`);
+INSERT INTO `sys_resource_permission` (`id`,`role_id`,`resource_id`) SELECT @perm_id := @perm_id + 1, 2026120400000000001, `resource_id` FROM `sys_resource_permission` WHERE `role_id` = 2026120400000000000 AND NOT EXISTS (SELECT 1 FROM `sys_resource_permission` p WHERE p.`role_id` = 2026120400000000001 AND p.`resource_id` = `sys_resource_permission`.`resource_id`);
+
+-- ---------- 医生/护士/收费员/药师 权限配置 ----------
+DROP TEMPORARY TABLE IF EXISTS `tmp_role_profile`;
+CREATE TEMPORARY TABLE `tmp_role_profile` (`profile` varchar(16) NOT NULL, `code` varchar(64) NOT NULL, `actions` varchar(255) NOT NULL, PRIMARY KEY (`profile`,`code`)) ENGINE=InnoDB;
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','homepage','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','01','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','02','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','03','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','04','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','registration','create,delete,export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','patient','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','visitprogress','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','workbench','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','sheduling','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','medicalOutpatientRecord','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','medicalRecord','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','medicalWriteRecord','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','blmb','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','recipeTemplate','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','recipelInfoReviewResult','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','tollInfo','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','retailCharge','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','supplierStock','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','cureManager','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','infusion','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','inspectionCheck','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','stmanagement','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','memberManagement','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','memberSet','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','mytask','approve,export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','myapplied','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','myapproved','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','myterminated','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','myprocess','export,start,view');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('doctor','wfDraft','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','homepage','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','01','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','02','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','03','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','04','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','registration','create,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','patient','create,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','visitprogress','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','workbench','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','sheduling','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','cureManager','export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','infusion','create,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','inspectionCheck','create,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','stmanagement','create,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','supplierStock','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','tollInfo','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','currentInventory','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','warning','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','mytask','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','myapplied','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','myapproved','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','myterminated','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','myprocess','list,read,start');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('nurse','wfDraft','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','homepage','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','01','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','02','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','03','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','04','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','registration','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','patient','create,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','tollInfo','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','retailCharge','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','supplierStock','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','visitprogress','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','workbench','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','mytask','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','myapplied','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','myapproved','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','myterminated','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','myprocess','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('cashier','wfDraft','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','homepage','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','supplierStock','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','dispensing','create,delete,export,list,read,update');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','drug','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','stuff','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','currentInventory','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','warning','export,list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','tollInfo','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','visitprogress','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','mytask','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','myprocess','list,read');
+INSERT INTO `tmp_role_profile` (`profile`,`code`,`actions`) VALUES ('pharmacist','wfDraft','list,read');
+
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_resource_permission`);
+INSERT INTO `sys_resource_permission` (`id`,`role_id`,`resource_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000002, x.`id` FROM `sys_resource` x
+JOIN `tmp_role_profile` p ON p.`profile` = 'doctor'
+  AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+  AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  AND NOT EXISTS (SELECT 1 FROM `sys_resource_permission` sp WHERE sp.`role_id` = 2026120400000000002 AND sp.`resource_id` = x.`id`);
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_router_permission`);
+INSERT INTO `sys_router_permission` (`id`,`role_id`,`router_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000002, t.`router_id` FROM (
+  SELECT DISTINCT x.`router_id` AS `router_id` FROM `sys_resource` x
+  JOIN `tmp_role_profile` p ON p.`profile` = 'doctor'
+    AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+    AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+  WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  UNION SELECT `id` FROM `sys_router` WHERE `parent_id` = 0 AND `name` IN ('门诊','收费发药','治疗','个人工作台')
+  UNION SELECT `id` FROM `sys_router` WHERE `code` = 'queue/desk'
+) t
+WHERE NOT EXISTS (SELECT 1 FROM `sys_router_permission` rp WHERE rp.`role_id` = 2026120400000000002 AND rp.`router_id` = t.`router_id`);
+
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_resource_permission`);
+INSERT INTO `sys_resource_permission` (`id`,`role_id`,`resource_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000003, x.`id` FROM `sys_resource` x
+JOIN `tmp_role_profile` p ON p.`profile` = 'nurse'
+  AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+  AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  AND NOT EXISTS (SELECT 1 FROM `sys_resource_permission` sp WHERE sp.`role_id` = 2026120400000000003 AND sp.`resource_id` = x.`id`);
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_router_permission`);
+INSERT INTO `sys_router_permission` (`id`,`role_id`,`router_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000003, t.`router_id` FROM (
+  SELECT DISTINCT x.`router_id` AS `router_id` FROM `sys_resource` x
+  JOIN `tmp_role_profile` p ON p.`profile` = 'nurse'
+    AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+    AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+  WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  UNION SELECT `id` FROM `sys_router` WHERE `parent_id` = 0 AND `name` IN ('门诊','收费发药','治疗','库存管理','个人工作台')
+  UNION SELECT `id` FROM `sys_router` WHERE `code` = 'queue/desk'
+) t
+WHERE NOT EXISTS (SELECT 1 FROM `sys_router_permission` rp WHERE rp.`role_id` = 2026120400000000003 AND rp.`router_id` = t.`router_id`);
+
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_resource_permission`);
+INSERT INTO `sys_resource_permission` (`id`,`role_id`,`resource_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000004, x.`id` FROM `sys_resource` x
+JOIN `tmp_role_profile` p ON p.`profile` = 'cashier'
+  AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+  AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  AND NOT EXISTS (SELECT 1 FROM `sys_resource_permission` sp WHERE sp.`role_id` = 2026120400000000004 AND sp.`resource_id` = x.`id`);
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_router_permission`);
+INSERT INTO `sys_router_permission` (`id`,`role_id`,`router_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000004, t.`router_id` FROM (
+  SELECT DISTINCT x.`router_id` AS `router_id` FROM `sys_resource` x
+  JOIN `tmp_role_profile` p ON p.`profile` = 'cashier'
+    AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+    AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+  WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  UNION SELECT `id` FROM `sys_router` WHERE `parent_id` = 0 AND `name` IN ('门诊','收费发药','个人工作台')
+) t
+WHERE NOT EXISTS (SELECT 1 FROM `sys_router_permission` rp WHERE rp.`role_id` = 2026120400000000004 AND rp.`router_id` = t.`router_id`);
+
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_resource_permission`);
+INSERT INTO `sys_resource_permission` (`id`,`role_id`,`resource_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000005, x.`id` FROM `sys_resource` x
+JOIN `tmp_role_profile` p ON p.`profile` = 'pharmacist'
+  AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+  AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  AND NOT EXISTS (SELECT 1 FROM `sys_resource_permission` sp WHERE sp.`role_id` = 2026120400000000005 AND sp.`resource_id` = x.`id`);
+SET @perm_id := (SELECT IFNULL(MAX(`id`),0) FROM `sys_router_permission`);
+INSERT INTO `sys_router_permission` (`id`,`role_id`,`router_id`)
+SELECT @perm_id := @perm_id + 1, 2026120400000000005, t.`router_id` FROM (
+  SELECT DISTINCT x.`router_id` AS `router_id` FROM `sys_resource` x
+  JOIN `tmp_role_profile` p ON p.`profile` = 'pharmacist'
+    AND x.`permission` LIKE CONCAT(p.`code`, ':%')
+    AND FIND_IN_SET(SUBSTRING_INDEX(x.`permission`, ':', -1), p.`actions`) > 0
+  WHERE x.`del_flag` = '0' AND x.`is_locked` = '0'
+  UNION SELECT `id` FROM `sys_router` WHERE `parent_id` = 0 AND `name` IN ('收费发药','库存管理')
+) t
+WHERE NOT EXISTS (SELECT 1 FROM `sys_router_permission` rp WHERE rp.`role_id` = 2026120400000000005 AND rp.`router_id` = t.`router_id`);
+
+-- ---------- 科室 ----------
+INSERT INTO `clinic_office` (`id`,`company_id`,`code`,`name`,`sort`,`category`,`address`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`,`is_default`,`is_register`)
+SELECT 2026120400000000061, 2097952229740306433, 'QK001', '全科诊室', 1, '临床科室', '', 'system', NOW(), 'system', NOW(), '0', '0', '1', '1'
+WHERE NOT EXISTS (SELECT 1 FROM `clinic_office` WHERE `id` = 2026120400000000061);
+INSERT INTO `clinic_office` (`id`,`company_id`,`code`,`name`,`sort`,`category`,`address`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`,`is_default`,`is_register`)
+SELECT 2026120400000000062, 2097952229740306433, 'HL001', '护理部', 2, '护理', '', 'system', NOW(), 'system', NOW(), '0', '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `clinic_office` WHERE `id` = 2026120400000000062);
+INSERT INTO `clinic_office` (`id`,`company_id`,`code`,`name`,`sort`,`category`,`address`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`,`is_default`,`is_register`)
+SELECT 2026120400000000063, 2097952229740306433, 'GH001', '挂号收费室', 3, '窗口', '', 'system', NOW(), 'system', NOW(), '0', '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `clinic_office` WHERE `id` = 2026120400000000063);
+INSERT INTO `clinic_office` (`id`,`company_id`,`code`,`name`,`sort`,`category`,`address`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`,`is_default`,`is_register`)
+SELECT 2026120400000000064, 2097952229740306433, 'YF001', '药房', 4, '药房', '', 'system', NOW(), 'system', NOW(), '0', '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `clinic_office` WHERE `id` = 2026120400000000064);
+
+-- ---------- 账号 ----------
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2097952229740306855, 2097952229740306433, 2026120400000000061, '南美管理员', '15800000001', '5738fb2639d639256e7cc4ebfd91c825', '0', '15800000001', '15800000001@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '1', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2097952229740306855);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 41, 2097952229740306855, NULL, '1', NULL, NULL, NULL, NULL, '0', '管理员', '其它', '全科诊室', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 41);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 71, 2097952229740306855, 2097952229740306433, '15800000001', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 71);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 51, 2097952229740306855, 2026120400000000001, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 51);
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2026120400000000011, 2097952229740306433, 2026120400000000061, '全科医生01', '13900000001', 'ae6bf8d6145026fed658080140163924', '0', '13900000001', '13900000001@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2026120400000000011);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 42, 2026120400000000011, NULL, '1', NULL, NULL, NULL, NULL, '0', '医师', '医生', '全科诊室', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 42);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 72, 2026120400000000011, 2097952229740306433, '13900000001', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 72);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 52, 2026120400000000011, 2026120400000000002, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 52);
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2026120400000000012, 2097952229740306433, 2026120400000000061, '全科医生02', '13900000002', '16bc17a68bef63c6cf50556cc407f767', '0', '13900000002', '13900000002@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2026120400000000012);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 43, 2026120400000000012, NULL, '1', NULL, NULL, NULL, NULL, '0', '医师', '医生', '全科诊室', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 43);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 73, 2026120400000000012, 2097952229740306433, '13900000002', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 73);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 53, 2026120400000000012, 2026120400000000002, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 53);
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2026120400000000021, 2097952229740306433, 2026120400000000062, '社区护士01', '13900000003', '99c811e904c5c3b3622dad20a96b0394', '0', '13900000003', '13900000003@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2026120400000000021);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 44, 2026120400000000021, NULL, '1', NULL, NULL, NULL, NULL, '0', '护师', '护士', '护理部', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 44);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 74, 2026120400000000021, 2097952229740306433, '13900000003', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 74);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 54, 2026120400000000021, 2026120400000000003, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 54);
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2026120400000000022, 2097952229740306433, 2026120400000000062, '社区护士02', '13900000004', 'c67db2a9028e433560491955c3323a63', '0', '13900000004', '13900000004@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2026120400000000022);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 45, 2026120400000000022, NULL, '1', NULL, NULL, NULL, NULL, '0', '护师', '护士', '护理部', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 45);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 75, 2026120400000000022, 2097952229740306433, '13900000004', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 75);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 55, 2026120400000000022, 2026120400000000003, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 55);
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2026120400000000031, 2097952229740306433, 2026120400000000063, '收费员01', '13900000005', '191dfb782be7fc0db70d598c15b8280a', '0', '13900000005', '13900000005@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2026120400000000031);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 46, 2026120400000000031, NULL, '1', NULL, NULL, NULL, NULL, '0', '收费员', '其它', '挂号收费室', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 46);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 76, 2026120400000000031, 2097952229740306433, '13900000005', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 76);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 56, 2026120400000000031, 2026120400000000004, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 56);
+INSERT INTO `sys_user` (`id`,`company_id`,`department_id`,`name`,`login_name`,`login_password`,`is_locked`,`phone`,`email`,`qy_open_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_admin`,`is_wxuser`)
+SELECT 2026120400000000032, 2097952229740306433, 2026120400000000064, '药师01', '13900000006', 'f157e7491dabec31b39151aae6a82925', '0', '13900000006', '13900000006@nanmei.local', NULL, NULL, 'system', NOW(), 'system', NOW(), '0', '0', '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user` WHERE `id` = 2026120400000000032);
+INSERT INTO `sys_user_ext` (`id`,`user_id`,`photo_id`,`is_duty`,`nation`,`sex`,`birthday`,`credit_type`,`credit_num`,`post`,`job_type`,`office`,`description`,`start_work_time`,`create_by`,`create_date`,`end_work_time`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 47, 2026120400000000032, NULL, '1', NULL, NULL, NULL, NULL, '0', '药师', '药师', '药房', NULL, '', 'system', NOW(), NULL, 'system', NOW(), '0', 2097952229740306433
+WHERE NOT EXISTS (SELECT 1 FROM `sys_user_ext` WHERE `id` = 47);
+INSERT INTO `user_tenant` (`id`,`user_id`,`tenant_id`,`login_name`,`del_flag`)
+SELECT 77, 2026120400000000032, 2097952229740306433, '13900000006', '0' WHERE NOT EXISTS (SELECT 1 FROM `user_tenant` WHERE `id` = 77);
+INSERT INTO `sys_user_role` (`id`,`user_id`,`role_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`company_id`)
+SELECT 57, 2026120400000000032, 2026120400000000005, NULL, 'system', NOW(), 'system', NOW(), '0', '2097952229740306433' WHERE NOT EXISTS (SELECT 1 FROM `sys_user_role` WHERE `id` = 57);
+
+-- ---------- 门诊参数 ----------
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009001, NULL, 'appointmentQrToken', '4a44dc15364204a80fe80e9039455cc1', 2097952229740306433, '预约/登记二维码令牌', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'appointmentQrToken');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009002, NULL, 'queueScreenToken', '6c71b7a6e6a8b1b8d6e1e2c0b8f0a1d2', 2097952229740306433, '叫号大屏令牌', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'queueScreenToken');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009003, NULL, 'registrationFee', '6', 2097952229740306433, '挂号费', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'registrationFee');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009004, NULL, 'normalDays', '10', 2097952229740306433, '普通处方天数', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'normalDays');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009005, NULL, 'chronicDays', '60', 2097952229740306433, '慢病处方天数', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'chronicDays');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009006, NULL, 'retailPrice', 'true', 2097952229740306433, '零售价启用', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'retailPrice');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009007, NULL, 'appointmentMaxDays', '14', 2097952229740306433, '可预约天数', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'appointmentMaxDays');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009008, NULL, 'appointmentPerPhoneDaily', '3', 2097952229740306433, '同手机号当日预约上限', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'appointmentPerPhoneDaily');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009009, NULL, 'appointmentRequireSchedule', 'false', 2097952229740306433, '未来预约是否必须排班', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'appointmentRequireSchedule');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009010, NULL, 'queueMaskName', 'true', 2097952229740306433, '大屏姓名脱敏', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'queueMaskName');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009011, NULL, 'queueVoiceEnabled', 'true', 2097952229740306433, '大屏默认语音', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'queueVoiceEnabled');
+INSERT INTO `sys_param_config` (`id`,`category`,`config_name`,`config_value`,`company_id`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000009012, NULL, 'queueRecentCount', '3', 2097952229740306433, '每诊室最近叫号条数', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `sys_param_config` WHERE `company_id` = 2097952229740306433 AND `config_name` = 'queueRecentCount');
+
+
+-- ---------- 药品目录（34 个，库存为最小单位） ----------
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001001, 2097952229740306433, '阿莫西林胶囊', NULL, 'AMXLJN', 'medicalType_0', 'NMYP0001', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.25', 'medicalDosisUnit_0', 24, 'medicalPreparationUnit_1', 'medicalPackUnit_2', 16.0, '1', 0.6667, '1', '0.25g×24粒/盒', 'system', NOW(), 'system', NOW(), '0', 240, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001001);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001002, 2097952229740306433, '头孢呋辛酯片', NULL, 'TBXZP', 'medicalType_0', 'NMYP0002', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.25', 'medicalDosisUnit_0', 12, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 28.0, '1', 2.3333, '1', '0.25g×12片/盒', 'system', NOW(), 'system', NOW(), '0', 120, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001002);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001003, 2097952229740306433, '左氧氟沙星片', NULL, 'ZYFSXP', 'medicalType_0', 'NMYP0003', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.5', 'medicalDosisUnit_0', 6, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 20.0, '1', 3.3333, '1', '0.5g×6片/盒', 'system', NOW(), 'system', NOW(), '0', 60, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001003);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001004, 2097952229740306433, '对乙酰氨基酚片', NULL, 'DYXAJFP', 'medicalType_0', 'NMYP0004', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.5', 'medicalDosisUnit_0', 12, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 6.0, '1', 0.5, '1', '0.5g×12片/盒', 'system', NOW(), 'system', NOW(), '0', 120, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001004);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001005, 2097952229740306433, '布洛芬缓释胶囊', NULL, 'BLFHSJN', 'medicalType_0', 'NMYP0005', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.3', 'medicalDosisUnit_0', 20, 'medicalPreparationUnit_1', 'medicalPackUnit_2', 15.0, '1', 0.75, '1', '0.3g×20粒/盒', 'system', NOW(), 'system', NOW(), '0', 200, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001005);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001006, 2097952229740306433, '氯雷他定片', NULL, 'LLTDP', 'medicalType_0', 'NMYP0006', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '10', 'medicalDosisUnit_3', 6, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 19.48, '1', 3.2467, '1', '10mg×6片/盒', 'system', NOW(), 'system', NOW(), '0', 60, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001006);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001007, 2097952229740306433, '蒙脱石散', NULL, 'MTSS', 'medicalType_0', 'NMYP0007', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '3', 'medicalDosisUnit_0', 10, 'medicalPreparationUnit_2', 'medicalPackUnit_2', 18.0, '1', 1.8, '1', '3g×10袋/盒', 'system', NOW(), 'system', NOW(), '0', 100, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001007);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001008, 2097952229740306433, '奥美拉唑肠溶胶囊', NULL, 'AMLZCRJN', 'medicalType_0', 'NMYP0008', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '20', 'medicalDosisUnit_3', 14, 'medicalPreparationUnit_1', 'medicalPackUnit_2', 28.0, '1', 2.0, '1', '20mg×14粒/盒', 'system', NOW(), 'system', NOW(), '0', 140, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001008);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001009, 2097952229740306433, '二甲双胍片', NULL, 'EJSGP', 'medicalType_0', 'NMYP0009', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.5', 'medicalDosisUnit_0', 20, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 12.0, '1', 0.6, '1', '0.5g×20片/盒', 'system', NOW(), 'system', NOW(), '0', 200, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001009);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001010, 2097952229740306433, '氨氯地平片', NULL, 'ALDPP', 'medicalType_0', 'NMYP0010', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '5', 'medicalDosisUnit_3', 7, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 15.0, '1', 2.1429, '1', '5mg×7片/盒', 'system', NOW(), 'system', NOW(), '0', 70, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001010);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001011, 2097952229740306433, '多潘立酮片', NULL, 'DPLTP', 'medicalType_0', 'NMYP0011', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '10', 'medicalDosisUnit_3', 30, 'medicalPreparationUnit_0', 'medicalPackUnit_2', 16.0, '1', 0.5333, '1', '10mg×30片/盒', 'system', NOW(), 'system', NOW(), '0', 300, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001011);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001012, 2097952229740306433, '口服补液盐III', NULL, 'KFBYIII', 'medicalType_0', 'NMYP0012', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '5.125', 'medicalDosisUnit_0', 6, 'medicalPreparationUnit_2', 'medicalPackUnit_2', 12.0, '1', 2.0, '1', '5.125g×6袋/盒', 'system', NOW(), 'system', NOW(), '0', 60, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001012);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001013, 2097952229740306433, '复方甘草片', NULL, 'FFGCP', 'medicalType_0', 'NMYP0013', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_7', 100, 'medicalPreparationUnit_0', 'medicalPackUnit_9', 8.9, '1', 0.089, '1', '100片/瓶', 'system', NOW(), 'system', NOW(), '0', 1000, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001013);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001014, 2097952229740306433, '氨溴索口服溶液', NULL, 'AXSKFYY', 'medicalType_0', 'NMYP0014', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '100', 'medicalDosisUnit_1', 1, 'medicalPreparationUnit_9', 'medicalPackUnit_9', 12.82, '0', NULL, '1', '100ml/瓶', 'system', NOW(), 'system', NOW(), '0', 20, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001014);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001015, 2097952229740306433, '双歧杆菌三联活菌胶囊', NULL, 'SQJGLJH', 'medicalType_0', 'NMYP0015', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '210', 'medicalDosisUnit_3', 24, 'medicalPreparationUnit_1', 'medicalPackUnit_2', 20.0, '1', 0.8333, '1', '210mg×24粒/盒', 'system', NOW(), 'system', NOW(), '0', 240, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001015);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001016, 2097952229740306433, '糠酸莫米松鼻喷雾剂', NULL, 'KSMNMBPJWJ', 'medicalType_0', 'NMYP0016', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '60', '喷', 1, 'medicalPreparationUnit_9', 'medicalPackUnit_9', 40.13, '0', NULL, '1', '60喷/瓶', 'system', NOW(), 'system', NOW(), '0', 20, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001016);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001017, 2097952229740306433, '板蓝根颗粒', NULL, 'BLGKL', 'medicalType_2', 'NMYP0017', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '10', 'medicalDosisUnit_0', 20, 'medicalPreparationUnit_2', 'medicalPackUnit_0', 18.0, '1', 0.9, '1', '10g×20袋/包', 'system', NOW(), 'system', NOW(), '0', 200, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001017);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001018, 2097952229740306433, '藿香正气胶囊', NULL, 'HXZQJN', 'medicalType_2', 'NMYP0018', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.3', 'medicalDosisUnit_0', 12, 'medicalPreparationUnit_1', 'medicalPackUnit_2', 12.0, '1', 1.0, '1', '0.3g×12粒/盒', 'system', NOW(), 'system', NOW(), '0', 120, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001018);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001019, 2097952229740306433, '感冒灵颗粒', NULL, 'GMLKL', 'medicalType_2', 'NMYP0019', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '10', 'medicalDosisUnit_0', 9, 'medicalPreparationUnit_2', 'medicalPackUnit_2', 26.0, '1', 2.8889, '1', '10g×9袋/盒', 'system', NOW(), 'system', NOW(), '0', 90, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001019);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001020, 2097952229740306433, '0.9%氯化钠注射液', NULL, 'LJZSY', 'medicalType_0', 'NMYP0020', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '250', 'medicalDosisUnit_1', 1, 'medicalPreparationUnit_9', 'medicalPackUnit_9', 4.13, '0', NULL, '1', '250ml/瓶', 'system', NOW(), 'system', NOW(), '0', 20, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001020);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001021, 2097952229740306433, '5%葡萄糖注射液', NULL, 'PTTZSY', 'medicalType_0', 'NMYP0021', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '250', 'medicalDosisUnit_1', 1, 'medicalPreparationUnit_9', 'medicalPackUnit_9', 4.5, '0', NULL, '1', '250ml/瓶', 'system', NOW(), 'system', NOW(), '0', 20, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001021);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001022, 2097952229740306433, '维生素C注射液', NULL, 'WSSCZSY', 'medicalType_0', 'NMYP0022', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '0.1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_5', 'medicalPackUnit_7', 0.5, '0', NULL, '1', '0.1g/2ml/支', 'system', NOW(), 'system', NOW(), '0', 20, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001022);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001023, 2097952229740306433, '金银花', NULL, 'JYH', 'medicalType_1', 'NMYP0023', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.15, '1', 0.15, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001023);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001024, 2097952229740306433, '连翘', NULL, 'LQ', 'medicalType_1', 'NMYP0024', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.1, '1', 0.1, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001024);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001025, 2097952229740306433, '桔梗', NULL, 'JG', 'medicalType_1', 'NMYP0025', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.12, '1', 0.12, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001025);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001026, 2097952229740306433, '薄荷', NULL, 'BH', 'medicalType_1', 'NMYP0026', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.08, '1', 0.08, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001026);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001027, 2097952229740306433, '甘草', NULL, 'GC', 'medicalType_1', 'NMYP0027', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.1, '1', 0.1, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001027);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001028, 2097952229740306433, '荆芥', NULL, 'JJ', 'medicalType_1', 'NMYP0028', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.08, '1', 0.08, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001028);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001029, 2097952229740306433, '牛蒡子', NULL, 'NBZ', 'medicalType_1', 'NMYP0029', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.1, '1', 0.1, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001029);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001030, 2097952229740306433, '芦根', NULL, 'LG', 'medicalType_1', 'NMYP0030', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.08, '1', 0.08, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001030);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001031, 2097952229740306433, '淡竹叶', NULL, 'DZY', 'medicalType_1', 'NMYP0031', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.06, '1', 0.06, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001031);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001032, 2097952229740306433, '防风', NULL, 'FF', 'medicalType_1', 'NMYP0032', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.12, '1', 0.12, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001032);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001033, 2097952229740306433, '紫苏叶', NULL, 'ZSY', 'medicalType_1', 'NMYP0033', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.08, '1', 0.08, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001033);
+INSERT INTO `drug` (`id`,`company_id`,`goods_name`,`brand_name`,`pinyin_code`,`type`,`code`,`source`,`nature`,`factory`,`standard_code`,`bit_code`,`bar_code`,`insurance_code`,`dosis`,`dosis_unit`,`preparation`,`preparation_unit`,`pack`,`price`,`is_unpack_sell`,`retail_price`,`status`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`inventory`,`western_medicine_use`,`chinese_medicine_use`,`single_dosage`,`total`,`max_no`,`frequency`,`days`,`location_number`,`inventory_limit`,`inventory_floor`,`indate`)
+SELECT 2026120400000001034, 2097952229740306433, '生姜', NULL, 'SJ', 'medicalType_1', 'NMYP0034', '南美初始目录', 'medicalNature_0', NULL, NULL, NULL, NULL, NULL,
+  '1', 'medicalDosisUnit_0', 1, 'medicalPreparationUnit_3', 'medicalPackUnit_10', 0.02, '1', 0.02, '1', '1g', 'system', NOW(), 'system', NOW(), '0', 500, NULL, NULL, NULL, NULL, 9999, NULL, NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM `drug` WHERE `id` = 2026120400000001034);
+
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001201, 2097952229740306433, 'NMFL001', NULL, 'XCG', '血常规', 'treatmentItemType_0', 'treatmentItemUnit_1', 8.0000, 20.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001201);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001202, 2097952229740306433, 'NMFL002', NULL, 'NCG', '尿常规', 'treatmentItemType_0', 'treatmentItemUnit_1', 5.0000, 15.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001202);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001203, 2097952229740306433, 'NMFL003', NULL, 'KSXT', '快速血糖', 'treatmentItemType_0', 'treatmentItemUnit_1', 3.0000, 10.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001203);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001204, 2097952229740306433, 'NMFL004', NULL, 'XDT', '心电图', 'treatmentItemType_1', 'treatmentItemUnit_1', 10.0000, 30.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001204);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001205, 2097952229740306433, 'NMFL005', NULL, 'WHXR', '雾化吸入', 'treatmentItemType_3', 'treatmentItemUnit_1', 5.0000, 25.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001205);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001206, 2097952229740306433, 'NMFL006', NULL, 'HY', '换药', 'treatmentItemType_3', 'treatmentItemUnit_1', 5.0000, 20.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001206);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001207, 2097952229740306433, 'NMFL007', NULL, 'JMSY', '静脉输液', 'treatmentItemType_3', 'treatmentItemUnit_1', 3.0000, 10.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001207);
+INSERT INTO `cost_item` (`id`,`company_id`,`item_code`,`item_country_code`,`pinyin_code`,`item_name`,`item_type`,`unit`,`cost_price`,`sale_price`,`is_use`,`is_deduct`,`is_package`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001208, 2097952229740306433, 'NMFL008', NULL, 'PS', '皮试', 'treatmentItemType_3', 'treatmentItemUnit_1', 1.0000, 5.0000, 1, 0, '0', NULL, 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `cost_item` WHERE `id` = 2026120400000001208);
+
+-- ---------- 供应商 / 入库单 / 批次 / 两层库存控制 ----------
+INSERT INTO `supplier` (`id`,`company_id`,`name`,`pinyin_code`,`type`,`status`,`linkman`,`phone`,`mail`,`credit_code`,`province`,`city`,`area`,`address`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`)
+SELECT 2026120400000001301, 2097952229740306433, '南美社区卫生服务中心药库', 'NMSQWSFWZXYXK', '1', '1', '药库', '15800000001', NULL, NULL, '', '', '', '', '南美初始药库', 'system', NOW(), 'system', NOW(), '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier` WHERE `id` = 2026120400000001301);
+INSERT INTO `supplier_storage` (`id`,`company_id`,`supplier_id`,`code`,`breed`,`number`,`all_bid`,`all_retail_price`,`cancel_date`,`examine`,`examine_date`,`with_goods_no`,`invoice_number`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`type`)
+SELECT 2026120400000001401, 2097952229740306433, 2026120400000001301, 'RK-NM-20261204', 34, 9420, 3048.7600, 4690.4000, NULL, 'supplierStorageExamineStatus_0', NOW(), NULL, NULL, '南美初始入库', 'system', NOW(), 'system', NOW(), '0', 9420, '1'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_storage` WHERE `id` = 2026120400000001401);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001501, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001001, NULL, '0.25g×24粒/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 240, 10.4000, 0.4333, 16.0000, 104.0000, 160.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 240, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001501);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001502, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001002, NULL, '0.25g×12片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 120, 18.2000, 1.5167, 28.0000, 182.0000, 280.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 120, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001502);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001503, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001003, NULL, '0.5g×6片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 60, 13.0000, 2.1667, 20.0000, 130.0000, 200.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 60, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001503);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001504, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001004, NULL, '0.5g×12片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 120, 3.9000, 0.3250, 6.0000, 39.0000, 60.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 120, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001504);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001505, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001005, NULL, '0.3g×20粒/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 200, 9.7500, 0.4875, 15.0000, 97.5000, 150.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 200, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001505);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001506, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001006, NULL, '10mg×6片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 60, 12.6620, 2.1103, 19.4800, 126.6200, 194.8000, NULL, 'system', NOW(), 'system', NOW(), '0', 60, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001506);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001507, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001007, NULL, '3g×10袋/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 100, 11.7000, 1.1700, 18.0000, 117.0000, 180.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 100, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001507);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001508, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001008, NULL, '20mg×14粒/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 140, 18.2000, 1.3000, 28.0000, 182.0000, 280.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 140, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001508);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001509, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001009, NULL, '0.5g×20片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 200, 7.8000, 0.3900, 12.0000, 78.0000, 120.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 200, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001509);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001510, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001010, NULL, '5mg×7片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 70, 9.7500, 1.3929, 15.0000, 97.5000, 150.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 70, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001510);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001511, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001011, NULL, '10mg×30片/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 300, 10.4000, 0.3467, 16.0000, 104.0000, 160.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 300, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001511);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001512, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001012, NULL, '5.125g×6袋/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 60, 7.8000, 1.3000, 12.0000, 78.0000, 120.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 60, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001512);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001513, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001013, NULL, '100片/瓶', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 1000, 5.7850, 0.0578, 8.9000, 57.8500, 89.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 1000, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001513);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001514, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001014, NULL, '100ml/瓶', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 20, 8.3330, 8.3330, 12.8200, 166.6600, 256.4000, NULL, 'system', NOW(), 'system', NOW(), '0', 20, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001514);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001515, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001015, NULL, '210mg×24粒/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 240, 13.0000, 0.5417, 20.0000, 130.0000, 200.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 240, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001515);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001516, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001016, NULL, '60喷/瓶', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 20, 26.0845, 26.0845, 40.1300, 521.6900, 802.6000, NULL, 'system', NOW(), 'system', NOW(), '0', 20, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001516);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001517, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001017, NULL, '10g×20袋/包', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 200, 11.7000, 0.5850, 18.0000, 117.0000, 180.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 200, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001517);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001518, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001018, NULL, '0.3g×12粒/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 120, 7.8000, 0.6500, 12.0000, 78.0000, 120.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 120, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001518);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001519, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001019, NULL, '10g×9袋/盒', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 90, 16.9000, 1.8778, 26.0000, 169.0000, 260.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 90, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001519);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001520, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001020, NULL, '250ml/瓶', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 20, 2.6845, 2.6845, 4.1300, 53.6900, 82.6000, NULL, 'system', NOW(), 'system', NOW(), '0', 20, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001520);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001521, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001021, NULL, '250ml/瓶', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 20, 2.9250, 2.9250, 4.5000, 58.5000, 90.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 20, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001521);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001522, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001022, NULL, '0.1g/2ml/支', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 20, 0.3250, 0.3250, 0.5000, 6.5000, 10.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 20, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001522);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001523, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001023, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0975, 0.0975, 0.1500, 48.7500, 75.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001523);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001524, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001024, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0650, 0.0650, 0.1000, 32.5000, 50.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001524);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001525, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001025, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0780, 0.0780, 0.1200, 39.0000, 60.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001525);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001526, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001026, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0520, 0.0520, 0.0800, 26.0000, 40.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001526);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001527, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001027, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0650, 0.0650, 0.1000, 32.5000, 50.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001527);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001528, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001028, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0520, 0.0520, 0.0800, 26.0000, 40.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001528);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001529, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001029, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0650, 0.0650, 0.1000, 32.5000, 50.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001529);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001530, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001030, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0520, 0.0520, 0.0800, 26.0000, 40.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001530);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001531, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001031, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0390, 0.0390, 0.0600, 19.5000, 30.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001531);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001532, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001032, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0780, 0.0780, 0.1200, 39.0000, 60.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001532);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001533, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001033, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0520, 0.0520, 0.0800, 26.0000, 40.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001533);
+INSERT INTO `supplier_stock` (`id`,`company_id`,`supplier_id`,`supplier_storage_id`,`drug_id`,`stuff_id`,`norms`,`factory`,`batch_no`,`produce_date`,`end_date`,`number`,`bid`,`least_bid`,`retail_price`,`all_bid`,`all_retail_price`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`initial`,`cancellation`)
+SELECT 2026120400000001534, 2097952229740306433, 2026120400000001301, 2026120400000001401, 2026120400000001034, NULL, '1g', NULL, 'NM20261204', '2026-06-01 00:00:00', DATE_ADD('2026-12-04', INTERVAL 730 DAY), 500, 0.0130, 0.0130, 0.0200, 6.5000, 10.0000, NULL, 'system', NOW(), 'system', NOW(), '0', 500, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `supplier_stock` WHERE `id` = 2026120400000001534);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001601, 2097952229740306433, 2026120400000001001, '阿莫西林胶囊', 1, 240, 0, 0, 240, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001601);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001602, 2097952229740306433, 2026120400000001002, '头孢呋辛酯片', 1, 120, 0, 0, 120, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001602);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001603, 2097952229740306433, 2026120400000001003, '左氧氟沙星片', 1, 60, 0, 0, 60, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001603);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001604, 2097952229740306433, 2026120400000001004, '对乙酰氨基酚片', 1, 120, 0, 0, 120, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001604);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001605, 2097952229740306433, 2026120400000001005, '布洛芬缓释胶囊', 1, 200, 0, 0, 200, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001605);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001606, 2097952229740306433, 2026120400000001006, '氯雷他定片', 1, 60, 0, 0, 60, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001606);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001607, 2097952229740306433, 2026120400000001007, '蒙脱石散', 1, 100, 0, 0, 100, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001607);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001608, 2097952229740306433, 2026120400000001008, '奥美拉唑肠溶胶囊', 1, 140, 0, 0, 140, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001608);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001609, 2097952229740306433, 2026120400000001009, '二甲双胍片', 1, 200, 0, 0, 200, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001609);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001610, 2097952229740306433, 2026120400000001010, '氨氯地平片', 1, 70, 0, 0, 70, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001610);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001611, 2097952229740306433, 2026120400000001011, '多潘立酮片', 1, 300, 0, 0, 300, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001611);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001612, 2097952229740306433, 2026120400000001012, '口服补液盐III', 1, 60, 0, 0, 60, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001612);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001613, 2097952229740306433, 2026120400000001013, '复方甘草片', 1, 1000, 0, 0, 1000, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001613);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001614, 2097952229740306433, 2026120400000001014, '氨溴索口服溶液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001614);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001615, 2097952229740306433, 2026120400000001015, '双歧杆菌三联活菌胶囊', 1, 240, 0, 0, 240, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001615);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001616, 2097952229740306433, 2026120400000001016, '糠酸莫米松鼻喷雾剂', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001616);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001617, 2097952229740306433, 2026120400000001017, '板蓝根颗粒', 1, 200, 0, 0, 200, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001617);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001618, 2097952229740306433, 2026120400000001018, '藿香正气胶囊', 1, 120, 0, 0, 120, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001618);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001619, 2097952229740306433, 2026120400000001019, '感冒灵颗粒', 1, 90, 0, 0, 90, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001619);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001620, 2097952229740306433, 2026120400000001020, '0.9%氯化钠注射液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001620);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001621, 2097952229740306433, 2026120400000001021, '5%葡萄糖注射液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001621);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001622, 2097952229740306433, 2026120400000001022, '维生素C注射液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001622);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001623, 2097952229740306433, 2026120400000001023, '金银花', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001623);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001624, 2097952229740306433, 2026120400000001024, '连翘', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001624);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001625, 2097952229740306433, 2026120400000001025, '桔梗', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001625);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001626, 2097952229740306433, 2026120400000001026, '薄荷', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001626);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001627, 2097952229740306433, 2026120400000001027, '甘草', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001627);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001628, 2097952229740306433, 2026120400000001028, '荆芥', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001628);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001629, 2097952229740306433, 2026120400000001029, '牛蒡子', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001629);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001630, 2097952229740306433, 2026120400000001030, '芦根', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001630);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001631, 2097952229740306433, 2026120400000001031, '淡竹叶', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001631);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001632, 2097952229740306433, 2026120400000001032, '防风', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001632);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001633, 2097952229740306433, 2026120400000001033, '紫苏叶', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001633);
+INSERT INTO `medicinal_stock_control` (`id`,`company_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`)
+SELECT 2026120400000001634, 2097952229740306433, 2026120400000001034, '生姜', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_stock_control` WHERE `id` = 2026120400000001634);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001701, 2097952229740306433, 2026120400000001501, 2026120400000001001, '阿莫西林胶囊', 1, 240, 0, 0, 240, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001701);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001702, 2097952229740306433, 2026120400000001502, 2026120400000001002, '头孢呋辛酯片', 1, 120, 0, 0, 120, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001702);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001703, 2097952229740306433, 2026120400000001503, 2026120400000001003, '左氧氟沙星片', 1, 60, 0, 0, 60, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001703);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001704, 2097952229740306433, 2026120400000001504, 2026120400000001004, '对乙酰氨基酚片', 1, 120, 0, 0, 120, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001704);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001705, 2097952229740306433, 2026120400000001505, 2026120400000001005, '布洛芬缓释胶囊', 1, 200, 0, 0, 200, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001705);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001706, 2097952229740306433, 2026120400000001506, 2026120400000001006, '氯雷他定片', 1, 60, 0, 0, 60, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001706);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001707, 2097952229740306433, 2026120400000001507, 2026120400000001007, '蒙脱石散', 1, 100, 0, 0, 100, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001707);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001708, 2097952229740306433, 2026120400000001508, 2026120400000001008, '奥美拉唑肠溶胶囊', 1, 140, 0, 0, 140, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001708);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001709, 2097952229740306433, 2026120400000001509, 2026120400000001009, '二甲双胍片', 1, 200, 0, 0, 200, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001709);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001710, 2097952229740306433, 2026120400000001510, 2026120400000001010, '氨氯地平片', 1, 70, 0, 0, 70, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001710);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001711, 2097952229740306433, 2026120400000001511, 2026120400000001011, '多潘立酮片', 1, 300, 0, 0, 300, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001711);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001712, 2097952229740306433, 2026120400000001512, 2026120400000001012, '口服补液盐III', 1, 60, 0, 0, 60, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001712);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001713, 2097952229740306433, 2026120400000001513, 2026120400000001013, '复方甘草片', 1, 1000, 0, 0, 1000, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001713);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001714, 2097952229740306433, 2026120400000001514, 2026120400000001014, '氨溴索口服溶液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001714);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001715, 2097952229740306433, 2026120400000001515, 2026120400000001015, '双歧杆菌三联活菌胶囊', 1, 240, 0, 0, 240, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001715);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001716, 2097952229740306433, 2026120400000001516, 2026120400000001016, '糠酸莫米松鼻喷雾剂', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001716);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001717, 2097952229740306433, 2026120400000001517, 2026120400000001017, '板蓝根颗粒', 1, 200, 0, 0, 200, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001717);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001718, 2097952229740306433, 2026120400000001518, 2026120400000001018, '藿香正气胶囊', 1, 120, 0, 0, 120, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001718);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001719, 2097952229740306433, 2026120400000001519, 2026120400000001019, '感冒灵颗粒', 1, 90, 0, 0, 90, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001719);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001720, 2097952229740306433, 2026120400000001520, 2026120400000001020, '0.9%氯化钠注射液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001720);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001721, 2097952229740306433, 2026120400000001521, 2026120400000001021, '5%葡萄糖注射液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001721);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001722, 2097952229740306433, 2026120400000001522, 2026120400000001022, '维生素C注射液', 1, 20, 0, 0, 20, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001722);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001723, 2097952229740306433, 2026120400000001523, 2026120400000001023, '金银花', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001723);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001724, 2097952229740306433, 2026120400000001524, 2026120400000001024, '连翘', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001724);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001725, 2097952229740306433, 2026120400000001525, 2026120400000001025, '桔梗', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001725);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001726, 2097952229740306433, 2026120400000001526, 2026120400000001026, '薄荷', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001726);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001727, 2097952229740306433, 2026120400000001527, 2026120400000001027, '甘草', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001727);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001728, 2097952229740306433, 2026120400000001528, 2026120400000001028, '荆芥', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001728);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001729, 2097952229740306433, 2026120400000001529, 2026120400000001029, '牛蒡子', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001729);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001730, 2097952229740306433, 2026120400000001530, 2026120400000001030, '芦根', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001730);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001731, 2097952229740306433, 2026120400000001531, 2026120400000001031, '淡竹叶', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001731);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001732, 2097952229740306433, 2026120400000001532, 2026120400000001032, '防风', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001732);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001733, 2097952229740306433, 2026120400000001533, 2026120400000001033, '紫苏叶', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001733);
+INSERT INTO `medicinal_storage_control` (`id`,`company_id`,`storage_id`,`drug_stuff_id`,`drug_stuff_name`,`type`,`storage_stock`,`used_stock`,`occupy_stock`,`surplus_stock`,`reimburse_stock`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`return_todo_fee_stock`,`cancellation`)
+SELECT 2026120400000001734, 2097952229740306433, 2026120400000001534, 2026120400000001034, '生姜', 1, 500, 0, 0, 500, 0, NULL, 'system', NOW(), 'system', NOW(), '0', 0, '0'
+WHERE NOT EXISTS (SELECT 1 FROM `medicinal_storage_control` WHERE `id` = 2026120400000001734);
+
+-- ---------- 排班（2 名医生，未来 30 天，上午/下午） ----------
+INSERT INTO `scheduling_time` (`ID`,`company_id`,`name`,`begintime`,`endtime`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`)
+SELECT 2026120400000001801, 2097952229740306433, '上午门诊', '08:00', '12:00', 'system', NOW(), 'system', NOW(), '0', '0' WHERE NOT EXISTS (SELECT 1 FROM `scheduling_time` WHERE `ID` = 2026120400000001801);
+INSERT INTO `scheduling_time` (`ID`,`company_id`,`name`,`begintime`,`endtime`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`)
+SELECT 2026120400000001802, 2097952229740306433, '下午门诊', '14:00', '17:30', 'system', NOW(), 'system', NOW(), '0', '0' WHERE NOT EXISTS (SELECT 1 FROM `scheduling_time` WHERE `ID` = 2026120400000001802);
+DROP TEMPORARY TABLE IF EXISTS `tmp_days`;
+CREATE TEMPORARY TABLE `tmp_days` (`n` int NOT NULL PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO `tmp_days` (`n`) VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),(18),(19),(20),(21),(22),(23),(24),(25),(26),(27),(28),(29);
+SET @sched_id := 2026120400000001900;
+INSERT INTO `scheduling_data` (`ID`,`company_id`,`userid`,`schedulingtime`,`timeid`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`is_locked`)
+SELECT @sched_id := @sched_id + 1, 2097952229740306433, d.userid, DATE_ADD(CURDATE(), INTERVAL n.n DAY), t.timeid, 'system', NOW(), 'system', NOW(), '0', '0'
+FROM `tmp_days` n
+CROSS JOIN (SELECT 2026120400000000011 AS userid UNION ALL SELECT 2026120400000000012) d
+CROSS JOIN (SELECT 2026120400000001801 AS timeid UNION ALL SELECT 2026120400000001802) t
+WHERE NOT EXISTS (SELECT 1 FROM `scheduling_data` s WHERE s.`userid` = d.userid AND s.`schedulingtime` = DATE_ADD(CURDATE(), INTERVAL n.n DAY) AND s.`timeid` = t.timeid AND s.`company_id` = 2097952229740306433 AND s.`del_flag` = '0');
+DROP TEMPORARY TABLE IF EXISTS `tmp_days`;
+
+
+-- ---------- 病例模板（12 条，mblx=0，生命体征留空） ----------
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-001', '2097952229740306433', '急性上呼吸道感染', '0', '0', '咽痛、流涕3天。', '', '否认药物及食物过敏史。', '', '', '', '', '神志清，咽部充血，双侧扁桃体无肿大；双肺呼吸音清，未闻及干湿性啰音。', '', '', '', '', '', '暂缺。', '3天前受凉后出现咽痛、鼻塞、流清涕，伴轻度咳嗽，无发热、胸闷、气促。', '既往体健，否认高血压、糖尿病、慢性肺病。', '', '', '对症治疗，多饮水、休息；如出现高热、气促、胸痛及时复诊。', '清淡饮食，勤洗手，室内通风，避免受凉。', NULL, NULL, NULL, NULL, '', '急性上呼吸道感染', '0', '南美管理员(15800000001)', '2026-12-04 09:01:00', '南美管理员(15800000001)', '2026-12-04 09:01:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-001');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-002', '2097952229740306433', '急性咽炎/扁桃体炎', '0', '0', '咽痛伴发热2天。', '', '否认药物过敏史。', '', '', '', '', '咽部充血，双侧扁桃体Ⅱ度肿大，可见脓性分泌物；双肺呼吸音清。', '', '', '', '', '', '血常规待查。', '2天前无明显诱因出现咽痛，吞咽时加重，伴发热，无咳嗽、气促。', '既往体健。', '', '', '抗感染/对症治疗；青霉素过敏者改用其他抗菌药。', '多饮水，清淡饮食，注意口腔卫生。', NULL, NULL, NULL, NULL, '', '急性扁桃体炎', '0', '南美管理员(15800000001)', '2026-12-04 09:02:00', '南美管理员(15800000001)', '2026-12-04 09:02:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-002');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-003', '2097952229740306433', '急性支气管炎', '0', '0', '咳嗽、咳痰5天。', '', '否认药物过敏史。', '', '', '', '', '双肺呼吸音粗，可闻及散在干啰音，未闻及湿啰音。', '', '', '', '', '', '胸片待查。', '5天前受凉后出现咳嗽，咳白色黏痰，无发热、气促。', '既往体健。', '', '', '止咳化痰；如出现高热、气促、咳脓痰及时复诊。', '戒烟，避免受凉，多饮水。', NULL, NULL, NULL, NULL, '', '急性支气管炎', '0', '南美管理员(15800000001)', '2026-12-04 09:03:00', '南美管理员(15800000001)', '2026-12-04 09:03:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-003');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-004', '2097952229740306433', '社区获得性肺炎', '0', '0', '发热、咳嗽、咳痰3天。', '', '否认药物过敏史。', '', '', '', '', 'T __℃，双肺可闻及湿啰音。', '', '', '', '', '', '胸片/血常规待查。', '3天前出现发热，咳嗽，咳黄痰，伴乏力，无胸痛、气促。', '既往体健。', '', '', '口服抗菌治疗，3天复诊；呼吸困难、高热不退及时转诊。', '注意休息，多饮水，按时服药。', NULL, NULL, NULL, NULL, '', '社区获得性肺炎', '0', '南美管理员(15800000001)', '2026-12-04 09:04:00', '南美管理员(15800000001)', '2026-12-04 09:04:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-004');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-005', '2097952229740306433', '高血压病', '0', '0', '发现血压升高5年，头晕1周。', '', '否认药物过敏史。', '', '', '', '', '神志清，双肺呼吸音清，心律齐，未闻及杂音。', '', '', '', '', '', '血压、心电图、肾功能待查。', '5年前发现血压升高，服药不规律，近1周头晕，无胸痛、气促。', '高血压病史5年。', '', '', '生活方式干预+降压治疗，监测血压，2周复诊。', '低盐低脂饮食，适量运动，戒烟限酒。', NULL, NULL, NULL, NULL, '', '高血压病', '0', '南美管理员(15800000001)', '2026-12-04 09:05:00', '南美管理员(15800000001)', '2026-12-04 09:05:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-005');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-006', '2097952229740306433', '2型糖尿病', '0', '0', '多饮、多尿伴乏力1月。', '', '否认药物过敏史。', '', '', '', '', '神志清，双肺呼吸音清，双下肢无水肿。', '', '', '', '', '', '空腹血糖、糖化血红蛋白待查。', '1月前出现多饮、多尿、乏力，无明显体重下降。', '2型糖尿病病史。', '', '', '控制饮食、运动，降糖治疗，监测血糖，1月复诊。', '糖尿病饮食，规律运动，监测血糖。', NULL, NULL, NULL, NULL, '', '2型糖尿病', '0', '南美管理员(15800000001)', '2026-12-04 09:06:00', '南美管理员(15800000001)', '2026-12-04 09:06:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-006');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-007', '2097952229740306433', '急性胃肠炎', '0', '0', '腹痛、腹泻2天。', '', '否认药物过敏史。', '', '', '', '', '腹软，脐周轻压痛，无反跳痛，肠鸣音活跃。', '', '', '', '', '', '血常规、大便常规待查。', '2天前食用不洁食物后出现腹痛、腹泻，稀水样便，无发热、血便。', '既往体健。', '', '', '补液、止泻、调节肠道菌群；血便/脱水及时复诊。', '清淡饮食，多饮水，注意手卫生。', NULL, NULL, NULL, NULL, '', '急性胃肠炎', '0', '南美管理员(15800000001)', '2026-12-04 09:07:00', '南美管理员(15800000001)', '2026-12-04 09:07:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-007');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-008', '2097952229740306433', '慢性胃炎/消化性溃疡', '0', '0', '上腹痛、反酸1月。', '', '否认药物过敏史。', '', '', '', '', '腹软，上腹轻压痛，无反跳痛。', '', '', '', '', '', '胃镜/幽门螺杆菌待查。', '1月前出现上腹痛，餐后明显，伴反酸、嗳气，无黑便、呕血。', '慢性胃炎病史。', '', '', '抑酸治疗，规律饮食；黑便/呕血急诊。', '规律饮食，避免辛辣刺激，戒烟限酒。', NULL, NULL, NULL, NULL, '', '慢性胃炎', '0', '南美管理员(15800000001)', '2026-12-04 09:08:00', '南美管理员(15800000001)', '2026-12-04 09:08:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-008');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-009', '2097952229740306433', '过敏性鼻炎', '0', '0', '鼻痒、喷嚏、流清涕1周。', '', '否认药物过敏史。', '', '', '', '', '鼻黏膜苍白水肿，双肺呼吸音清。', '', '', '', '', '', '过敏原检测待查。', '1周前接触花粉后出现鼻痒、连续喷嚏、流清涕，无发热。', '过敏性鼻炎病史。', '', '', '避免过敏原，抗组胺/鼻喷治疗。', '避免接触过敏原，佩戴口罩。', NULL, NULL, NULL, NULL, '', '过敏性鼻炎', '0', '南美管理员(15800000001)', '2026-12-04 09:09:00', '南美管理员(15800000001)', '2026-12-04 09:09:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-009');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-010', '2097952229740306433', '尿路感染', '0', '0', '尿频、尿急、尿痛2天。', '', '否认药物过敏史。', '', '', '', '', '双肾区无叩击痛，下腹轻压痛。', '', '', '', '', '', '尿常规待查。', '2天前出现尿频、尿急、尿痛，无发热、腰痛。', '既往体健。', '', '', '多饮水，抗感染治疗；孕妇/儿童/发热腰痛及时复诊。', '多饮水，勤排尿，注意会阴卫生。', NULL, NULL, NULL, NULL, '', '尿路感染', '0', '南美管理员(15800000001)', '2026-12-04 09:10:00', '南美管理员(15800000001)', '2026-12-04 09:10:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-010');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-011', '2097952229740306433', '风热感冒（中医）', '0', '1', '发热、咽痛、鼻塞2天。', '', '否认药物过敏史。', '', '', '', '', '咽红，舌红苔薄黄，脉浮数。', '', '', '', '', '', '暂缺。', '2天前受凉后出现发热、咽痛、鼻塞、流黄涕，微汗。', '既往体健。', '', '', '疏风清热，银翘散加减；多饮水。', '清淡饮食，避风寒，多休息。', NULL, NULL, NULL, NULL, '风热感冒', '急性上呼吸道感染', '0', '南美管理员(15800000001)', '2026-12-04 09:11:00', '南美管理员(15800000001)', '2026-12-04 09:11:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-011');
+INSERT INTO `casehistorymbgl` (`mbbm`,`company_id`,`mbmc`,`mblx`,`bllx`,`zs`,`grs`,`gms`,`jbs`,`crbs`,`sss`,`sxs`,`tgjc`,`jzzd`,`jzxg`,`jzs`,`yjz`,`hys`,`fzjc`,`xbs`,`jws`,`lxbxs`,`qtjc`,`clqk`,`gthjkjy`,`breathe`,`pulse`,`blood_pressure`,`temperature`,`china_diagnose`,`western_diagnose`,`del_flag`,`CREATED_BY`,`CREATED_TIME`,`UPDATED_BY`,`UPDATED_TIME`,`CREATED_ID`)
+SELECT 'NM-CASE-012', '2097952229740306433', '风寒感冒（中医）', '0', '1', '恶寒、鼻塞、流清涕2天。', '', '否认药物过敏史。', '', '', '', '', '咽不红，舌淡苔薄白，脉浮紧。', '', '', '', '', '', '暂缺。', '2天前受凉后出现恶寒、鼻塞、流清涕，无发热、咽痛。', '既往体健。', '', '', '疏风散寒，荆防败毒散加减；避风寒。', '注意保暖，多饮温水，休息。', NULL, NULL, NULL, NULL, '风寒感冒', '急性上呼吸道感染', '0', '南美管理员(15800000001)', '2026-12-04 09:12:00', '南美管理员(15800000001)', '2026-12-04 09:12:00', '2097952229740306855'
+WHERE NOT EXISTS (SELECT 1 FROM `casehistorymbgl` WHERE `mbbm` = 'NM-CASE-012');
+
+-- ---------- 处方模板（16 条：西药/中药/输液/诊疗） ----------
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002001, 2097952229740306433, '急性上呼吸道感染-对症', 'MB900000001', 'recipelType_0', '1', '急性上呼吸道感染', '南美管理员(15800000001)', '2026-12-04 09:01:30', '南美管理员(15800000001)', '2026-12-04 09:01:30', '0', '[标准模板v1] 上呼吸道感染对症；成人常用。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002001);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002201, 2097952229740306433, 2026120400000002001, NULL, NULL, NULL, NULL, NULL, 43.48, NULL, 'recipelSmallType_1', '多饮水、休息；高热>3天或气促复诊。', '南美管理员(15800000001)', '2026-12-04 09:01:30', '南美管理员(15800000001)', '2026-12-04 09:01:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002201);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002401, 2097952229740306433, 2026120400000002201, 2026120400000001004, 1, 12, 6.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:01:30', '南美管理员(15800000001)', '2026-12-04 09:01:30', '0', NULL, 0, 1, 0, 6.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002401);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002402, 2097952229740306433, 2026120400000002201, 2026120400000001006, 1, 6, 19.48, 'westernMedicineUse_0', 'recipelDetailFrequency_0', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:01:30', '南美管理员(15800000001)', '2026-12-04 09:01:30', '0', NULL, 0, 2, 0, 19.48, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002402);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002403, 2097952229740306433, 2026120400000002201, 2026120400000001017, 1, 20, 18.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:01:30', '南美管理员(15800000001)', '2026-12-04 09:01:30', '0', NULL, 0, 3, 0, 18.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002403);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002002, 2097952229740306433, '急性咽炎/扁桃体炎-抗菌', 'MB900000002', 'recipelType_0', '1', '急性咽炎/扁桃体炎', '南美管理员(15800000001)', '2026-12-04 09:02:30', '南美管理员(15800000001)', '2026-12-04 09:02:30', '0', '[标准模板v1] 青霉素过敏禁用。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002002);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002202, 2097952229740306433, 2026120400000002002, NULL, NULL, NULL, NULL, NULL, 22.00, NULL, 'recipelSmallType_1', '青霉素过敏禁用；3天复诊。', '南美管理员(15800000001)', '2026-12-04 09:02:30', '南美管理员(15800000001)', '2026-12-04 09:02:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002202);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002404, 2097952229740306433, 2026120400000002202, 2026120400000001001, 2, 24, 16.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_3', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:02:30', '南美管理员(15800000001)', '2026-12-04 09:02:30', '0', NULL, 0, 1, 0, 16.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002404);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002405, 2097952229740306433, 2026120400000002202, 2026120400000001004, 1, 12, 6.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:02:30', '南美管理员(15800000001)', '2026-12-04 09:02:30', '0', NULL, 0, 2, 0, 6.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002405);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002003, 2097952229740306433, '急性支气管炎-止咳化痰', 'MB900000003', 'recipelType_0', '1', '急性支气管炎', '南美管理员(15800000001)', '2026-12-04 09:03:30', '南美管理员(15800000001)', '2026-12-04 09:03:30', '0', '[标准模板v1] 高血压/水肿慎用甘草。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002003);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002203, 2097952229740306433, 2026120400000002003, NULL, NULL, NULL, NULL, NULL, 16.87, NULL, 'recipelSmallType_1', '高血压/水肿慎用甘草；气促复诊。', '南美管理员(15800000001)', '2026-12-04 09:03:30', '南美管理员(15800000001)', '2026-12-04 09:03:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002203);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002406, 2097952229740306433, 2026120400000002203, 2026120400000001014, 10, 1, 12.82, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_4', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:03:30', '南美管理员(15800000001)', '2026-12-04 09:03:30', '0', NULL, 0, 1, 0, 12.82, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002406);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002407, 2097952229740306433, 2026120400000002203, 2026120400000001013, 3, 45, 4.05, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_4', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:03:30', '南美管理员(15800000001)', '2026-12-04 09:03:30', '0', NULL, 0, 2, 1, 0.09, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002407);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002004, 2097952229740306433, '社区获得性肺炎-口服抗菌', 'MB900000004', 'recipelType_0', '1', '社区获得性肺炎', '南美管理员(15800000001)', '2026-12-04 09:04:30', '南美管理员(15800000001)', '2026-12-04 09:04:30', '0', '[标准模板v1] 3天复诊；重症转诊。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002004);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002204, 2097952229740306433, 2026120400000002004, NULL, NULL, NULL, NULL, NULL, 34.00, NULL, 'recipelSmallType_1', '3天复诊；呼吸困难/高热转诊。', '南美管理员(15800000001)', '2026-12-04 09:04:30', '南美管理员(15800000001)', '2026-12-04 09:04:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002204);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002408, 2097952229740306433, 2026120400000002204, 2026120400000001002, 1, 12, 28.00, 'westernMedicineUse_0', 'recipelDetailFrequency_1', 'recipelDetailDays_4', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:04:30', '南美管理员(15800000001)', '2026-12-04 09:04:30', '0', NULL, 0, 1, 0, 28.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002408);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002409, 2097952229740306433, 2026120400000002204, 2026120400000001004, 1, 12, 6.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:04:30', '南美管理员(15800000001)', '2026-12-04 09:04:30', '0', NULL, 0, 2, 0, 6.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002409);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002005, 2097952229740306433, '高血压病-降压', 'MB900000005', 'recipelType_0', '1', '高血压病', '南美管理员(15800000001)', '2026-12-04 09:05:30', '南美管理员(15800000001)', '2026-12-04 09:05:30', '0', '[标准模板v1] 监测血压。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002005);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002205, 2097952229740306433, 2026120400000002005, NULL, NULL, NULL, NULL, NULL, 15.00, NULL, 'recipelSmallType_1', '每日测血压；水肿/心悸复诊。', '南美管理员(15800000001)', '2026-12-04 09:05:30', '南美管理员(15800000001)', '2026-12-04 09:05:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002205);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002410, 2097952229740306433, 2026120400000002205, 2026120400000001010, 1, 7, 15.00, 'westernMedicineUse_0', 'recipelDetailFrequency_0', 'recipelDetailDays_6', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:05:30', '南美管理员(15800000001)', '2026-12-04 09:05:30', '0', NULL, 0, 1, 0, 15.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002410);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002006, 2097952229740306433, '2型糖尿病-降糖', 'MB900000006', 'recipelType_0', '1', '2型糖尿病', '南美管理员(15800000001)', '2026-12-04 09:06:30', '南美管理员(15800000001)', '2026-12-04 09:06:30', '0', '[标准模板v1] 餐后服；监测血糖。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002006);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002206, 2097952229740306433, 2026120400000002006, NULL, NULL, NULL, NULL, NULL, 12.00, NULL, 'recipelSmallType_1', '餐后服；监测血糖/肾功能。', '南美管理员(15800000001)', '2026-12-04 09:06:30', '南美管理员(15800000001)', '2026-12-04 09:06:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002206);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002411, 2097952229740306433, 2026120400000002206, 2026120400000001009, 1, 20, 12.00, 'westernMedicineUse_0', 'recipelDetailFrequency_1', 'recipelDetailDays_6', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:06:30', '南美管理员(15800000001)', '2026-12-04 09:06:30', '0', NULL, 0, 1, 0, 12.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002411);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002007, 2097952229740306433, '急性胃肠炎-补液止泻', 'MB900000007', 'recipelType_0', '1', '急性胃肠炎', '南美管理员(15800000001)', '2026-12-04 09:07:30', '南美管理员(15800000001)', '2026-12-04 09:07:30', '0', '[标准模板v1] 蒙脱石与其他药间隔2小时。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002007);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002207, 2097952229740306433, 2026120400000002007, NULL, NULL, NULL, NULL, NULL, 62.00, NULL, 'recipelSmallType_1', '蒙脱石与其他药间隔2小时；血便/脱水复诊。', '南美管理员(15800000001)', '2026-12-04 09:07:30', '南美管理员(15800000001)', '2026-12-04 09:07:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002207);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002412, 2097952229740306433, 2026120400000002207, 2026120400000001012, 1, 12, 24.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:07:30', '南美管理员(15800000001)', '2026-12-04 09:07:30', '0', NULL, 0, 1, 0, 12.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002412);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002413, 2097952229740306433, 2026120400000002207, 2026120400000001007, 1, 10, 18.00, 'westernMedicineUse_0', 'recipelDetailFrequency_2', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:07:30', '南美管理员(15800000001)', '2026-12-04 09:07:30', '0', NULL, 0, 2, 0, 18.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002413);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002414, 2097952229740306433, 2026120400000002207, 2026120400000001015, 2, 24, 20.00, 'westernMedicineUse_0', 'recipelDetailFrequency_1', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:07:30', '南美管理员(15800000001)', '2026-12-04 09:07:30', '0', NULL, 0, 3, 0, 20.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002414);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002008, 2097952229740306433, '慢性胃炎/消化性溃疡-抑酸', 'MB900000008', 'recipelType_0', '1', '慢性胃炎/消化性溃疡', '南美管理员(15800000001)', '2026-12-04 09:08:30', '南美管理员(15800000001)', '2026-12-04 09:08:30', '0', '[标准模板v1] 黑便/呕血急诊。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002008);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002208, 2097952229740306433, 2026120400000002008, NULL, NULL, NULL, NULL, NULL, 28.00, NULL, 'recipelSmallType_1', '黑便/呕血急诊；幽门螺杆菌另行根除。', '南美管理员(15800000001)', '2026-12-04 09:08:30', '南美管理员(15800000001)', '2026-12-04 09:08:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002208);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002415, 2097952229740306433, 2026120400000002208, 2026120400000001008, 1, 14, 28.00, 'westernMedicineUse_0', 'recipelDetailFrequency_0', 'recipelDetailDays_6', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:08:30', '南美管理员(15800000001)', '2026-12-04 09:08:30', '0', NULL, 0, 1, 0, 28.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002415);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002009, 2097952229740306433, '过敏性鼻炎-抗过敏', 'MB900000009', 'recipelType_0', '1', '过敏性鼻炎', '南美管理员(15800000001)', '2026-12-04 09:09:30', '南美管理员(15800000001)', '2026-12-04 09:09:30', '0', '[标准模板v1] 孕妇慎用；避免过敏原。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002009);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002209, 2097952229740306433, 2026120400000002009, NULL, NULL, NULL, NULL, NULL, 59.61, NULL, 'recipelSmallType_1', '孕妇慎用；避免过敏原。', '南美管理员(15800000001)', '2026-12-04 09:09:30', '南美管理员(15800000001)', '2026-12-04 09:09:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002209);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002416, 2097952229740306433, 2026120400000002209, 2026120400000001006, 1, 6, 19.48, 'westernMedicineUse_0', 'recipelDetailFrequency_0', 'recipelDetailDays_4', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:09:30', '南美管理员(15800000001)', '2026-12-04 09:09:30', '0', NULL, 0, 1, 0, 19.48, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002416);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002417, 2097952229740306433, 2026120400000002209, 2026120400000001016, 2, 1, 40.13, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:09:30', '南美管理员(15800000001)', '2026-12-04 09:09:30', '0', NULL, 0, 2, 0, 40.13, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002417);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002010, 2097952229740306433, '尿路感染-抗菌', 'MB900000010', 'recipelType_0', '1', '尿路感染', '南美管理员(15800000001)', '2026-12-04 09:10:30', '南美管理员(15800000001)', '2026-12-04 09:10:30', '0', '[标准模板v1] 18岁以下/孕妇禁用。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002010);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002210, 2097952229740306433, 2026120400000002010, NULL, NULL, NULL, NULL, NULL, 20.00, NULL, 'recipelSmallType_1', '18岁以下/孕妇禁用；多饮水；3天复诊。', '南美管理员(15800000001)', '2026-12-04 09:10:30', '南美管理员(15800000001)', '2026-12-04 09:10:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002210);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002418, 2097952229740306433, 2026120400000002210, 2026120400000001003, 1, 6, 20.00, 'westernMedicineUse_0', 'recipelDetailFrequency_0', 'recipelDetailDays_2', NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:10:30', '南美管理员(15800000001)', '2026-12-04 09:10:30', '0', NULL, 0, 1, 0, 20.00, NULL, 0, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002418);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002011, 2097952229740306433, '风热感冒-银翘散加减（中药）', 'MB900000011', 'recipelType_1', '1', '风热感冒', '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', '[标准模板v1] 水煎服，7剂。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002011);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002211, 2097952229740306433, 2026120400000002011, 7, 'chineseMedicineRecipelUse_6', 'chineseMedicineRecipelFrequency_0', 'chineseMedicineRecipelTakeFrequency_2', 1, 51.38, NULL, 'recipelSmallType_1', '水煎服，一日一剂，每日2次；忌辛辣。', '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002211);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002419, 2097952229740306433, 2026120400000002211, 2026120400000001023, 10, 70, 10.50, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 1, 1, 0.15, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002419);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002420, 2097952229740306433, 2026120400000002211, 2026120400000001024, 10, 70, 7.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 2, 1, 0.10, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002420);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002421, 2097952229740306433, 2026120400000002211, 2026120400000001025, 6, 42, 5.04, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 3, 1, 0.12, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002421);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002422, 2097952229740306433, 2026120400000002211, 2026120400000001026, 6, 42, 3.36, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 4, 1, 0.08, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002422);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002423, 2097952229740306433, 2026120400000002211, 2026120400000001027, 6, 42, 4.20, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 5, 1, 0.10, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002423);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002424, 2097952229740306433, 2026120400000002211, 2026120400000001028, 6, 42, 3.36, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 6, 1, 0.08, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002424);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002425, 2097952229740306433, 2026120400000002211, 2026120400000001029, 10, 70, 7.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 7, 1, 0.10, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002425);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002426, 2097952229740306433, 2026120400000002211, 2026120400000001030, 15, 105, 8.40, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 8, 1, 0.08, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002426);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002427, 2097952229740306433, 2026120400000002211, 2026120400000001031, 6, 42, 2.52, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:11:30', '南美管理员(15800000001)', '2026-12-04 09:11:30', '0', NULL, 0, 9, 1, 0.06, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002427);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002012, 2097952229740306433, '风寒感冒-荆防败毒散加减（中药）', 'MB900000012', 'recipelType_1', '1', '风寒感冒', '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', '[标准模板v1] 水煎服，7剂。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002012);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002212, 2097952229740306433, 2026120400000002012, 7, 'chineseMedicineRecipelUse_6', 'chineseMedicineRecipelFrequency_0', 'chineseMedicineRecipelTakeFrequency_2', 1, 24.64, NULL, 'recipelSmallType_1', '水煎服，一日一剂，每日2次；避风寒。', '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002212);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002428, 2097952229740306433, 2026120400000002212, 2026120400000001028, 10, 70, 5.60, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', NULL, 0, 1, 1, 0.08, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002428);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002429, 2097952229740306433, 2026120400000002212, 2026120400000001032, 10, 70, 8.40, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', NULL, 0, 2, 1, 0.12, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002429);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002430, 2097952229740306433, 2026120400000002212, 2026120400000001033, 10, 70, 5.60, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', NULL, 0, 3, 1, 0.08, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002430);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002431, 2097952229740306433, 2026120400000002212, 2026120400000001034, 6, 42, 0.84, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', NULL, 0, 4, 1, 0.02, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002431);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002432, 2097952229740306433, 2026120400000002212, 2026120400000001027, 6, 42, 4.20, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:12:30', '南美管理员(15800000001)', '2026-12-04 09:12:30', '0', NULL, 0, 5, 1, 0.10, NULL, 1, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002432);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002013, 2097952229740306433, '急性胃肠炎-静脉补液（输液）', 'MB900000013', 'recipelType_2', '1', '急性胃肠炎', '南美管理员(15800000001)', '2026-12-04 09:13:30', '南美管理员(15800000001)', '2026-12-04 09:13:30', '0', '[标准模板v1] 仅用于不能口服/脱水者。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002013);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002213, 2097952229740306433, 2026120400000002013, NULL, NULL, NULL, NULL, NULL, 5.13, NULL, 'recipelSmallType_1', '静脉滴注40滴/分；仅用于不能口服/脱水者。', '南美管理员(15800000001)', '2026-12-04 09:13:30', '南美管理员(15800000001)', '2026-12-04 09:13:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002213);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002433, 2097952229740306433, 2026120400000002213, 2026120400000001020, 250, 1, 4.13, NULL, 'recipelDetailFrequency_0', 'recipelDetailDays_0', NULL, 'infuseUse_1', '40', NULL, 1, NULL, '南美管理员(15800000001)', '2026-12-04 09:13:30', '南美管理员(15800000001)', '2026-12-04 09:13:30', '0', NULL, 0, 1, 0, 4.13, NULL, 2, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002433);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002434, 2097952229740306433, 2026120400000002213, 2026120400000001022, 2, 2, 1.00, NULL, 'recipelDetailFrequency_0', 'recipelDetailDays_0', NULL, 'infuseUse_1', '40', NULL, 1, NULL, '南美管理员(15800000001)', '2026-12-04 09:13:30', '南美管理员(15800000001)', '2026-12-04 09:13:30', '0', NULL, 0, 2, 0, 0.50, NULL, 2, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002434);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002014, 2097952229740306433, '上呼吸道感染-化验', 'MB900000014', 'recipelType_3', '1', '急性上呼吸道感染', '南美管理员(15800000001)', '2026-12-04 09:14:30', '南美管理员(15800000001)', '2026-12-04 09:14:30', '0', '[标准模板v1] 血常规。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002014);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002214, 2097952229740306433, 2026120400000002014, NULL, NULL, NULL, NULL, NULL, 20.00, NULL, 'recipelSmallType_1', '检验前无需空腹；报告后复诊。', '南美管理员(15800000001)', '2026-12-04 09:14:30', '南美管理员(15800000001)', '2026-12-04 09:14:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002214);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002435, 2097952229740306433, 2026120400000002214, 2026120400000001201, 1, 1, 20.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:14:30', '南美管理员(15800000001)', '2026-12-04 09:14:30', '0', NULL, 0, 1, 0, 20.00, NULL, 3, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002435);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002015, 2097952229740306433, '高血压病-检查', 'MB900000015', 'recipelType_3', '1', '高血压病', '南美管理员(15800000001)', '2026-12-04 09:15:30', '南美管理员(15800000001)', '2026-12-04 09:15:30', '0', '[标准模板v1] 心电图/血糖/尿常规。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002015);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002215, 2097952229740306433, 2026120400000002015, NULL, NULL, NULL, NULL, NULL, 55.00, NULL, 'recipelSmallType_1', '空腹血糖；报告后复诊。', '南美管理员(15800000001)', '2026-12-04 09:15:30', '南美管理员(15800000001)', '2026-12-04 09:15:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002215);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002436, 2097952229740306433, 2026120400000002215, 2026120400000001204, 1, 1, 30.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:15:30', '南美管理员(15800000001)', '2026-12-04 09:15:30', '0', NULL, 0, 1, 0, 30.00, NULL, 3, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002436);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002437, 2097952229740306433, 2026120400000002215, 2026120400000001203, 1, 1, 10.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:15:30', '南美管理员(15800000001)', '2026-12-04 09:15:30', '0', NULL, 0, 2, 0, 10.00, NULL, 3, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002437);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002438, 2097952229740306433, 2026120400000002215, 2026120400000001202, 1, 1, 15.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:15:30', '南美管理员(15800000001)', '2026-12-04 09:15:30', '0', NULL, 0, 3, 0, 15.00, NULL, 3, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002438);
+INSERT INTO `recipetemplate` (`id`,`company_id`,`recipetemplate_name`,`code`,`type`,`category`,`diagnosis`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`remarks`,`create_id`)
+SELECT 2026120400000002016, 2097952229740306433, '急性胃肠炎-化验', 'MB900000016', 'recipelType_3', '1', '急性胃肠炎', '南美管理员(15800000001)', '2026-12-04 09:16:30', '南美管理员(15800000001)', '2026-12-04 09:16:30', '0', '[标准模板v1] 血常规/尿常规。', 2097952229740306855
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate` WHERE `id` = 2026120400000002016);
+INSERT INTO `recipetemplate_info` (`id`,`company_id`,`recipetemplate_id`,`dosage`,`recipel_use`,`frequency`,`take_frequency`,`single_dosage`,`fee`,`remarks`,`small_type`,`entrust`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`seq`)
+SELECT 2026120400000002216, 2097952229740306433, 2026120400000002016, NULL, NULL, NULL, NULL, NULL, 35.00, NULL, 'recipelSmallType_1', '留取晨尿；报告后复诊。', '南美管理员(15800000001)', '2026-12-04 09:16:30', '南美管理员(15800000001)', '2026-12-04 09:16:30', '0', 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_info` WHERE `id` = 2026120400000002216);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002439, 2097952229740306433, 2026120400000002216, 2026120400000001201, 1, 1, 20.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:16:30', '南美管理员(15800000001)', '2026-12-04 09:16:30', '0', NULL, 0, 1, 0, 20.00, NULL, 3, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002439);
+INSERT INTO `recipetemplate_detail` (`id`,`company_id`,`recipetemplate_info_id`,`drug_stuff_id`,`single_dosage`,`total`,`all_fee`,`western_medicine_use`,`frequency`,`days`,`chinese_medicine_use`,`infuse_use`,`dripping_speed`,`skin_test`,`infuse_group`,`remarks`,`create_by`,`create_date`,`update_by`,`update_date`,`del_flag`,`retail_type`,`is_extra`,`seq`,`is_unpack_sell`,`unit_price`,`unit_type`,`stuff_type`,`min_total`,`executions`,`infuse_type`)
+SELECT 2026120400000002440, 2097952229740306433, 2026120400000002216, 2026120400000001202, 1, 1, 15.00, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '南美管理员(15800000001)', '2026-12-04 09:16:30', '南美管理员(15800000001)', '2026-12-04 09:16:30', '0', NULL, 0, 2, 0, 15.00, NULL, 3, NULL, 0, 0
+WHERE NOT EXISTS (SELECT 1 FROM `recipetemplate_detail` WHERE `id` = 2026120400000002440);
+
+
+COMMIT;

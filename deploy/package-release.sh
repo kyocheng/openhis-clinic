@@ -250,6 +250,10 @@ make_package() {
   fi
   cp -a "$BACK_DIR/mysql/migrations" "$stage_root/sql/migrations"
   cp -a "$DEPLOY_DIR/linux/." "$stage_root/deploy/"
+  # 运维诊断工具（同时适用于发布包与本地仓库）
+  cp "$DEPLOY_DIR/diagnose.sh" "$stage_root/deploy/"
+  mkdir -p "$stage_root/deploy/tools"
+  cp -a "$DEPLOY_DIR/tools/." "$stage_root/deploy/tools/"
 
   cat >"$stage_root/VERSION" <<EOF
 version=$ver
