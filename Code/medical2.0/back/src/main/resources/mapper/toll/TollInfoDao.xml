@@ -669,6 +669,9 @@
         <include refid="tollInfoJoins"/>
         WHERE
         registration_fee_id=#{registrationId}
+        AND a.return_type = 0
+        ORDER BY a.create_date DESC
+        LIMIT 1
     </select>
 
     <select id="getCreateBy" resultType="com.geeke.toll.entity.TollInfo">
@@ -684,43 +687,43 @@
     </select>
     <select id="countWorkload" resultType="com.geeke.toll.entity.WorkLoad">
         select
-        su.name
+        IFNULL(su.name,'未归属') name
         from
         toll_info a
         left join medical_record mr on mr.id=a.medical_id
-        left join registration r on r.id = a.registration_fee_id or r.id=mr.registration_id and r.status = 'registrationStatus_1'
+        left join registration r on r.id = a.registration_fee_id or r.id=mr.registration_id
         left join sys_user su on su.id=mr.doctor_id or su.id=r.doctor_id
         left join sys_user_ext sue on sue.user_id =su.id
         left join recipel_info ri on ri.id=a.recipel_id
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         <where>
-            su.name!='' and a.update_date > '2022-08-05 17:20:07'
+            a.update_date > '2022-08-05 17:20:07'
             and a.amount_status = 'amountStatus_1'
             and a.return_type=0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             <include refid="Common.whereParams"/>
         </where>
-        group by su.name,sue.office
+        group by IFNULL(su.name,'未归属'),sue.office
     </select>
     <select id="getWorkload" resultType="com.geeke.toll.entity.WorkLoad">
         select oc.id jgid,oc.name jgmc,
         a.company_id AS companyId,
-        su.name as name,count(mr.id) as count,sum(a.amount_receivable) as grossAmount,sum(a.amount_received) as actual,sum(a.amount_discounted) as favorable,sum(a.amount_received) as actual,sum(a.amount_discounted) as favorable,sum(r.registration_fee) as registrationCost
+        IFNULL(su.name,'未归属') as name,count(mr.id) as count,sum(a.amount_receivable) as grossAmount,sum(a.amount_received) as actual,sum(a.amount_discounted) as favorable,sum(a.amount_received) as actual,sum(a.amount_discounted) as favorable,sum(r.registration_fee) as registrationCost
         from
         toll_info a
         left join medical_record mr on mr.id=a.medical_id
-        left join registration r on r.id = a.registration_fee_id and r.status = 'registrationStatus_1'
+        left join registration r on r.id = a.registration_fee_id
         left join sys_user su on su.id=mr.doctor_id or su.id=r.doctor_id
         left join sys_user_ext sue on sue.user_id =su.id
         left join recipel_info ri on ri.id=a.recipel_id
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         <where>
-        su.name!='' and a.update_date > '2022-08-05 17:20:07'
+        a.update_date > '2022-08-05 17:20:07'
         and a.amount_status = 'amountStatus_1' and a.return_type=0
         AND a.del_flag = #{DEL_FLAG_NORMAL}
         <include refid="Common.whereParams"/>
         </where>
-        group by oc.id,oc.name, su.name,sue.office,a.company_id
+        group by oc.id,oc.name, IFNULL(su.name,'未归属'),sue.office,a.company_id
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
@@ -771,7 +774,7 @@
 <!--        su.name!='' and ti.update_date > '2022-08-05 17:20:07'-->
 <!--        and ti.amount_status = 'amountStatus_1' and su.name="张韵雯" and ti.company_id="998324809623052308" and ri.charge_status=1 and r.status = 'registrationStatus_1' group by su.name,sue.office,types-->
         select oc.id jgid,oc.name jgmc,
-        su.name,
+        IFNULL(su.name,'未归属') as name,
         sum(rd.actual_payment) as temporaryCost,
         IF(stuff.id != '', '材料', IF(drug.id != '', IF(drug.type = 'medicalType_0', '西药', IF(drug.type = 'medicalType_1', '中草药', '中成药')),
         IF(a.toll_type = 'tollType_4', '挂号',
@@ -793,11 +796,11 @@
         left join cost_item costItem on costItem.id = rd.drug_stuff_id
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         <where>
-        su.name!='' and a.update_date > '2022-08-05 17:20:07'
-        and a.amount_status = 'amountStatus_1' and a.return_type=0 and ri.charge_status=1 and r.status = 'registrationStatus_1'
+        a.update_date > '2022-08-05 17:20:07'
+        and a.amount_status = 'amountStatus_1' and a.return_type=0 and ri.charge_status=1
         <include refid="Common.whereParams"/>
         </where>
-        group by oc.id,oc.name,su.name,sue.office,types
+        group by oc.id,oc.name,IFNULL(su.name,'未归属'),sue.office,types
     </select>
 
     <select id="getDrugSales" resultType="com.geeke.toll.entity.DrugSales">
@@ -854,7 +857,6 @@
         left join recipel_info ri on ri.id=a.recipel_id
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         <where>
-            su.name!=''
 <!--            and a.update_date > '2022-08-05 17:20:07'-->
             and a.amount_status = 'amountStatus_1' and a.return_type=0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
@@ -876,7 +878,6 @@
         left join recipel_info ri on ri.id=a.recipel_id
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         <where>
-            su.name!=''
             <!--            and a.update_date > '2022-08-05 17:20:07'-->
             and a.amount_status = 'amountStatus_1' and a.return_type=0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
@@ -908,8 +909,8 @@
         left join cost_item costItem on costItem.id = rd.drug_stuff_id
         left join org_company oc on a.company_id =oc.id and oc.del_flag ='0'
         <where>
-            su.name!='' and a.update_date > '2022-08-05 17:20:07'
-            and a.amount_status = 'amountStatus_1' and a.return_type=0 and ri.charge_status=1 and r.status = 'registrationStatus_1'
+            a.update_date > '2022-08-05 17:20:07'
+            and a.amount_status = 'amountStatus_1' and a.return_type=0 and ri.charge_status=1
             <include refid="Common.whereParams"/>
         </where>
         group by types,oc.id,oc.name
@@ -936,15 +937,15 @@
     <select id="getypjxcmanagementcounts" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.goods_name ypmc,a.bar_code txm,a.standard_code gyzz,b.norms gg,f.name sccj,
         d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,packUnit.name dw,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
         sum(IF(msc.create_date > #{kssj} and msc.create_date&lt; #{jssj},msc.storage_stock,0)) bqrk,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},c.all_bid,0)) bqrkcb,
-        (if(g.sl>0,g.sl,0)) bqcksl,
-        sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,(if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb
+        sum(IF(msc.create_date between #{kssj} and #{jssj},c.all_bid,0)) bqrkcb,
+        (IFNULL(g.sl,0)) bqcksl,
+        sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        IFNULL(i.pdsl,0) bqpdsl,IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb
         from drug a
         left join supplier_stock b on a.id=b.drug_id and a.company_id =b.company_id
         left join medicinal_storage_control msc on msc.storage_id =b.id and msc.company_id =a.company_id and msc.del_flag ='0'
@@ -952,14 +953,14 @@
         left join supplier d on b.supplier_id =d.id and a.company_id =d.company_id
         -- left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and e.company_id =a.company_id
         left join manufacture_factory f on a.factory =f.id and a.company_id =f.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and g.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and h.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1001,13 +1002,13 @@
     <!--<select id="getypjxcmanagement" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.goods_name ypmc,a.bar_code txm,a.standard_code gyzz,b.norms gg,f.name sccj,
         d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,packUnit.name dw,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},c.all_bid,0)) bqrkcb,(if(g.sl>0,g.sl,0)) bqcksl,sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,(if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},c.all_bid,0)) bqrkcb,(IFNULL(g.sl,0)) bqcksl,sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        IFNULL(i.pdsl,0) bqpdsl,IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb
         from drug a
         left join supplier_stock b on a.id=b.drug_id and a.company_id =b.company_id
         left join medicinal_storage_control msc on msc.storage_id =b.id and msc.company_id =a.company_id and msc.del_flag ='0'
@@ -1015,14 +1016,14 @@
         left join supplier d on b.supplier_id =d.id and a.company_id =d.company_id
         &#45;&#45; left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and e.company_id =a.company_id
         left join manufacture_factory f on a.factory =f.id and a.company_id =f.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and g.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and h.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1067,20 +1068,20 @@
     <select id="getypjxcmanagement" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.goods_name ypmc,a.bar_code txm,a.standard_code gyzz,b.norms gg,f.name sccj,
         d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.preparation zj,j.name zxdw,packUnit.name dw,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        ifnull(sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},b.all_bid,0)),0) bqrkcb,
-        ifnull(sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},b.all_retail_price,0)),0) bqrkxse,
-        (if(g.sl>0,g.sl,0)) bqcksl,
-        sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        sum(if(g.sl>0,g.sl,0)*b.retail_price) bqckxse,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,
-        (if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        (if(i.pdsl*b.bid>0,i.pdsl*b.retail_price,0)) bqpdxse,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.retail_price,0) qmxse
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        ifnull(sum(IF(msc.create_date between #{kssj} and #{jssj},b.all_bid,0)),0) bqrkcb,
+        ifnull(sum(IF(msc.create_date between #{kssj} and #{jssj},b.all_retail_price,0)),0) bqrkxse,
+        (IFNULL(g.sl,0)) bqcksl,
+        sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        sum(IFNULL(g.sl,0)*(b.retail_price/NULLIF(a.preparation,0))) bqckxse,
+        IFNULL(i.pdsl,0) bqpdsl,
+        IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        IFNULL(i.pdsl*(b.retail_price/NULLIF(a.preparation,0)),0) bqpdxse,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*(b.retail_price/NULLIF(a.preparation,0)),0) qmxse
         from drug a
         left join supplier_stock b on a.id=b.drug_id and a.company_id =b.company_id
         left join medicinal_storage_control msc on msc.storage_id =b.id and msc.company_id =a.company_id and msc.del_flag ='0'
@@ -1088,14 +1089,14 @@
         left join supplier d on b.supplier_id =d.id and a.company_id =d.company_id
         -- left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and e.company_id =a.company_id
         left join manufacture_factory f on a.factory =f.id and a.company_id =f.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and g.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and h.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1139,13 +1140,13 @@
         sum(bqcksl) bqcksl,sum(bqckcb) bqckcb,sum(bqpdsl) bqpdsl,sum(bqpdcb) bqpdcb,sum(qmsl) qmsl,sum(qmcb) qmcb
         from (
         select b.retail_price lsj,b.bid cbj,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},c.all_bid,0)) bqrkcb,(if(g.sl>0,g.sl,0)) bqcksl,sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,(if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},c.all_bid,0)) bqrkcb,(IFNULL(g.sl,0)) bqcksl,sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        IFNULL(i.pdsl,0) bqpdsl,IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb
         from drug a
         left join supplier_stock b on a.id=b.drug_id and a.company_id =b.company_id
         left join supplier_storage c on b.supplier_storage_id=c.id and a.company_id =c.company_id
@@ -1153,14 +1154,14 @@
         left join supplier d on b.supplier_id =d.id and a.company_id =d.company_id
         &#45;&#45; left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and e.company_id =a.company_id
         left join manufacture_factory f on a.factory =f.id and a.company_id =f.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and g.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and h.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1208,20 +1209,20 @@
         sum(qmsl) qmsl,sum(qmcb) qmcb,sum(qmxse) qmxse
         from (
         select b.retail_price lsj,b.bid cbj,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        ifnull(sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},b.all_bid,0)),0) bqrkcb,
-        ifnull(sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},b.all_retail_price,0)),0) bqrkxse,
-        (if(g.sl>0,g.sl,0)) bqcksl,
-        sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        sum(if(g.sl>0,g.sl,0)*b.retail_price) bqckxse,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,
-        (if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        (if(i.pdsl*b.bid>0,i.pdsl*b.retail_price,0)) bqpdxse,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.retail_price,0) qmxse
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        ifnull(sum(IF(msc.create_date between #{kssj} and #{jssj},b.all_bid,0)),0) bqrkcb,
+        ifnull(sum(IF(msc.create_date between #{kssj} and #{jssj},b.all_retail_price,0)),0) bqrkxse,
+        (IFNULL(g.sl,0)) bqcksl,
+        sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        sum(IFNULL(g.sl,0)*(b.retail_price/NULLIF(a.preparation,0))) bqckxse,
+        IFNULL(i.pdsl,0) bqpdsl,
+        IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        IFNULL(i.pdsl*(b.retail_price/NULLIF(a.preparation,0)),0) bqpdxse,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*(b.retail_price/NULLIF(a.preparation,0)),0) qmxse
         from drug a
         left join supplier_stock b on a.id=b.drug_id and a.company_id =b.company_id
         left join supplier_storage c on b.supplier_storage_id=c.id and a.company_id =c.company_id
@@ -1229,14 +1230,14 @@
         left join supplier d on b.supplier_id =d.id and a.company_id =d.company_id
         -- left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and e.company_id =a.company_id
         left join manufacture_factory f on a.factory =f.id and a.company_id =f.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and g.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and h.company_id =a.company_id
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1369,15 +1370,15 @@
     <select id="getcljxcmanagementcounts" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.name ypmc,a.bar_code txm,b.norms gg,f.name sccj,
         d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.pack_number zj,j.name zxdw,packUnit.name dw,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},c.all_bid,0)) bqrkcb,
-        (if(g.sl>0,g.sl,0)) bqcksl,
-        sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,(if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},c.all_bid,0)) bqrkcb,
+        (IFNULL(g.sl,0)) bqcksl,
+        sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        IFNULL(i.pdsl,0) bqpdsl,IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb
         from stuff a
         left join supplier_stock b on a.id=b.stuff_id and (a.company_id = b.company_id or #{jgid} = b.company_id)
         left join medicinal_storage_control msc on msc.storage_id =b.id and (a.company_id = msc.company_id or #{jgid} = msc.company_id) and msc.del_flag ='0'
@@ -1385,14 +1386,14 @@
         left join supplier d on b.supplier_id =d.id and (a.company_id = d.company_id or #{jgid} = d.company_id)
         -- left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and (a.company_id = e.company_id or #{jgid} = e.company_id)
         left join manufacture_factory f on a.factory =f.id and (a.company_id = f.company_id or #{jgid} = f.company_id)
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and (a.company_id = g.company_id or #{jgid} = g.company_id)
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and (a.company_id = h.company_id or #{jgid} = h.company_id)
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1436,15 +1437,15 @@
     <select id="getcljxcmanagement" resultType="com.geeke.toll.entity.Ypjxc">
         select oc.id jgid,oc.name jgmc, a.code ypbm,a.name ypmc,a.bar_code txm,b.norms gg,f.name sccj,
         d.name gys,b.retail_price lsj,b.bid cbj,b.batch_no ph,b.end_date yxq,a.`type` fl,a.pack_number zj,j.name zxdw,packUnit.name dw,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},c.all_bid,0)) bqrkcb,
-        (if(g.sl>0,g.sl,0)) bqcksl,
-        sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,(if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},c.all_bid,0)) bqrkcb,
+        (IFNULL(g.sl,0)) bqcksl,
+        sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        IFNULL(i.pdsl,0) bqpdsl,IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb
         from stuff a
         left join supplier_stock b on a.id=b.stuff_id and (a.company_id = b.company_id or #{jgid} = b.company_id)
         left join medicinal_storage_control msc on msc.storage_id =b.id and (a.company_id = msc.company_id or #{jgid} = msc.company_id) and msc.del_flag ='0'
@@ -1452,14 +1453,14 @@
         left join supplier d on b.supplier_id =d.id and (a.company_id = d.company_id or #{jgid} = d.company_id)
         -- left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and (a.company_id = e.company_id or #{jgid} = e.company_id)
         left join manufacture_factory f on a.factory =f.id and (a.company_id = f.company_id or #{jgid} = f.company_id)
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and (a.company_id = g.company_id or #{jgid} = g.company_id)
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and (a.company_id = h.company_id or #{jgid} = h.company_id)
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}
@@ -1506,15 +1507,15 @@
         sum(bqcksl) bqcksl,sum(bqckcb) bqckcb,sum(bqpdsl) bqpdsl,sum(bqpdcb) bqpdcb,sum(qmsl) qmsl,sum(qmcb) qmcb
         from (
         select b.retail_price lsj,b.bid cbj,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)),0) qcsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date >#{kssj},msc.storage_stock,0))+sum(IF(e.sl>0,e.sl,0)))*b.bid,0)  qccb,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},msc.storage_stock,0)) bqrk,
-        sum(IF(msc.create_date > #{kssj} and msc.create_date &lt; #{jssj},c.all_bid,0)) bqrkcb,
-        (if(g.sl>0,g.sl,0)) bqcksl,
-        sum(if(g.sl>0,g.sl,0)*b.bid) bqckcb,
-        (if(i.pdsl>0,i.pdsl,0)) bqpdsl,(if(i.pdsl*b.bid>0,i.pdsl*b.bid,0)) bqpdcb,
-        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)),0) qmsl,
-        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IF(h.sl>0,h.sl,0)))*b.bid,0) qmcb
+        ifnull(sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))),0) qcsl,
+        ifnull((sum(IF(msc.create_date >#{kssj},0,msc.storage_stock-msc.used_stock-msc.reimburse_stock+IFNULL(e.sl,0))))*b.least_bid,0)  qccb,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},msc.storage_stock,0)) bqrk,
+        sum(IF(msc.create_date between #{kssj} and #{jssj},c.all_bid,0)) bqrkcb,
+        (IFNULL(g.sl,0)) bqcksl,
+        sum(IFNULL(g.sl,0)*b.least_bid) bqckcb,
+        IFNULL(i.pdsl,0) bqpdsl,IFNULL(i.pdsl*b.least_bid,0) bqpdcb,
+        ifnull(sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)),0) qmsl,
+        ifnull((sum(msc.storage_stock-msc.used_stock-msc.reimburse_stock)-sum(IF(msc.create_date>#{jssj},msc.storage_stock-msc.used_stock-msc.reimburse_stock,0))+sum(IFNULL(h.sl,0)))*b.least_bid,0) qmcb
         from stuff a
         left join supplier_stock b on a.id=b.stuff_id and (a.company_id = b.company_id or #{jgid} = b.company_id)
         left join medicinal_storage_control msc on msc.storage_id =b.id and (a.company_id = msc.company_id or #{jgid} = msc.company_id) and msc.del_flag ='0'
@@ -1522,14 +1523,14 @@
         left join supplier d on b.supplier_id =d.id and (a.company_id = d.company_id or #{jgid} = d.company_id)
         -- left join dispensing e on b.id=e.supplier_stock_id and a.company_id =e.company_id
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{kssj}
+        where  create_date &lt; #{kssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) e on e.supplier_stock_id =b.id and (a.company_id = e.company_id or #{jgid} = e.company_id)
         left join manufacture_factory f on a.factory =f.id and (a.company_id = f.company_id or #{jgid} = f.company_id)
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date between  #{kssj} and #{jssj}
+        where  create_date between  #{kssj} and #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) g on g.supplier_stock_id =b.id and (a.company_id = g.company_id or #{jgid} = g.company_id)
         left join (select company_id ,supplier_stock_id ,sum(number) sl from dispensing d2
-        where  create_date &gt; #{jssj}
+        where  create_date &gt; #{jssj} and d2.del_flag='0'
         group by company_id,supplier_stock_id) h on h.supplier_stock_id =b.id and (a.company_id = h.company_id or #{jgid} = h.company_id)
         left join (select company_id ,supplier_stock_id ,sum(`number`) pdsl from inventory_verification_record
         where create_date between #{kssj} and #{jssj}

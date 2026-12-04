@@ -3,9 +3,14 @@ package com.geeke.toll.service;
 
 
 import com.geeke.common.data.Page;
+import com.geeke.config.exception.CommonJsonException;
 import com.geeke.outpatient.entity.Patient;
 import com.geeke.toll.dao.OutpatientLogDao;
 import com.geeke.toll.entity.*;
+import com.geeke.utils.ResultUtil;
+import com.geeke.utils.SessionUtils;
+import com.geeke.utils.StringUtils;
+import com.geeke.utils.constants.ErrorEnum;
 import com.geeke.utils.excel.ExcelUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -28,32 +33,34 @@ public class OutpatientLogService {
     private OutpatientLogDao outpatientLogDao;
 
     public OutpatientLog getLogs(String id) {
-        return outpatientLogDao.getLogs(id);
+        OutpatientLog log = outpatientLogDao.getLogs(id);
+        assertTenant(log == null ? null : log.getCompanyId());
+        return log;
     }
 
     public Page<OutpatientLog> listLog(OutpatientLogRc outpatientLogRc){
-        List<OutpatientLog> list=outpatientLogDao.getOutpatientLog(outpatientLogRc);
-        int total=list.size();
-        List<OutpatientLog> list2=null;
-        if(total>0){
-            List<OutpatientLog> outpatientlist = outpatientLogDao.getOutpatientlist(outpatientLogRc);
+        applyTenant(outpatientLogRc);
+        int total = outpatientLogDao.countOutpatientLog(outpatientLogRc);
+        List<OutpatientLog> list = null;
+        if (total > 0) {
+            list = outpatientLogDao.getOutpatientLog(outpatientLogRc);
             Patient patient = new Patient();
             List<Patient> povert = outpatientLogDao.getPovert(patient);
-            for (OutpatientLog student : outpatientlist) {
+            for (OutpatientLog student : list) {
                 for (Patient po : povert) {
-                    if (student.getCertificate().equals(po.getCard())) {
+                    if (student.getCertificate() != null && student.getCertificate().equals(po.getCard())) {
                         student.setPoverty(po.getPoverty());
                     }
                 }
             }
-            list2=outpatientlist;
-
-            // list2=outpatientLogDao.getOutpatientlist(outpatientLogRc);
         }
-        return new Page<>((long) total,list2);
+        return new Page<>((long) total, list);
     }
 
     public int updateLog(OutpatientLog outpatientLogRc) {
+        OutpatientLog existing = outpatientLogDao.getLogs(outpatientLogRc.getId());
+        assertTenant(existing == null ? null : existing.getCompanyId());
+        outpatientLogRc.setCompanyId(SessionUtils.getLoginTenantId());
         return outpatientLogDao.updateLog(outpatientLogRc);
     }
 
@@ -63,8 +70,25 @@ public class OutpatientLogService {
     }
 
     public void exportExcel(OutpatientLogRc outpatientLogRc, HttpServletResponse response) throws Exception {
-        List<OutpatientLog> list = outpatientLogDao.getOutpatientLog(outpatientLogRc);
+        applyTenant(outpatientLogRc);
+        List<OutpatientLog> list = outpatientLogDao.getOutpatientLogAll(outpatientLogRc);
         ByteArrayOutputStream outputStream = ExcelUtils.writeExcel(list);
         ExcelUtils.writeResponse(outputStream,response,"门诊日志.xlsx");
+    }
+
+    /**
+     * 租户/机构视图由服务端决定，避免客户端传 companyId 直接查询其他诊所。
+     */
+    private void applyTenant(OutpatientLogRc rc) {
+        if (StringUtils.isBlank(rc.getJgid()) && StringUtils.isBlank(rc.getJgzt())) {
+            rc.setCompanyId(SessionUtils.getLoginTenantId());
+        }
+    }
+
+    private void assertTenant(String companyId) {
+        String currentTenant = SessionUtils.getLoginTenantId();
+        if (companyId == null || !companyId.equals(currentTenant)) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "无权访问其他诊所的门诊日志"));
+        }
     }
 }

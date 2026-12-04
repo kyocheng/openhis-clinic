@@ -4,7 +4,11 @@ import com.geeke.admin.dao.UserDao;
 import com.geeke.admin.entity.User;
 import com.geeke.common.constants.ActionConstants;
 import com.geeke.common.service.CrudService;
+import com.geeke.config.exception.CommonJsonException;
+import com.geeke.utils.ResultUtil;
 import com.geeke.utils.SessionUtils;
+import com.geeke.utils.StringUtils;
+import com.geeke.utils.constants.ErrorEnum;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authc.AuthenticationException;
 import org.apache.shiro.authc.DisabledAccountException;
@@ -57,8 +61,18 @@ public class LoginService extends CrudService<UserDao, User> {
         }
         //保存当前用户的所有租户信息
         User user = getUserFullClinics();
-        //当前登录的租户信息保存到session中
-        SessionUtils.setLoginTenantId(tenantId);
+        //当前登录的租户信息保存到session中；客户端传入的租户必须属于当前用户
+        String effectiveTenant = tenantId;
+        if (StringUtils.isBlank(effectiveTenant)) {
+            effectiveTenant = user.getCompanyId();
+        } else {
+            boolean admin = Integer.valueOf(1).equals(user.getIsAdmin());
+            if (!admin && (user.getClinics() == null || !user.getClinics().contains(effectiveTenant))) {
+                currentUser.logout();
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "无权访问该诊所"));
+            }
+        }
+        SessionUtils.setLoginTenantId(effectiveTenant);
         // 保存登录日志
         this.saveAction(this.createAction(ActionConstants.ACTION_LOGIN, user));
 
@@ -78,7 +92,12 @@ public class LoginService extends CrudService<UserDao, User> {
      * @return
      */
     public List<User> loginUser() {
-        return userDao.loginUser();
+        List<User> users = userDao.loginUser(SessionUtils.getLoginTenantId());
+        // 登录状态接口不返回口令哈希
+        for (User user : users) {
+            user.setLoginPassword("");
+        }
+        return users;
     }
 
     /**

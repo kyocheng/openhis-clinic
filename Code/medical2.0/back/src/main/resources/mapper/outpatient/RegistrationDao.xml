@@ -410,7 +410,7 @@
             workplace = #{workplace},
             nation = #{nation},
             occupation = #{occupation},
-            recipe_status = '0',
+            <if test="recipeStatus != null">recipe_status = #{recipeStatus},</if>
             blood_pressure=#{bloodPressure},
             subscribe_date=#{subscribeDate},
             subscribe_project=#{subscribeProject},
@@ -729,7 +729,17 @@
         UPDATE registration SET recipe_status='1' WHERE id=#{id}
     </update>
     <update id="updateStatusByCompanyId">
-        UPDATE registration SET status='registrationStatus_4',update_date=#{createDate} WHERE company_id=#{companyId} AND (subscribe_date &lt; #{subscribeDate} OR create_date&lt;#{createDate}) AND status in ('registrationStatus_3','registrationStatus_0')
+        UPDATE registration
+        SET status='registrationStatus_4', update_date=NOW()
+        WHERE company_id=#{companyId}
+          AND (
+            (status='registrationStatus_3'
+             AND subscribe_date IS NOT NULL
+             AND subscribe_date &lt; #{subscribeDate})
+            OR
+            (status='registrationStatus_0'
+             AND create_date &lt; #{createDate})
+          )
     </update>
     <update id="wxReturnPay">
         update registration set status=#{status.value},refund_registration_pay_type=#{refundRegistrationPayType.value},refund_registration_remarks=#{refundRegistrationRemarks},exit_number_date=#{exitNumberDate} where id = #{id}

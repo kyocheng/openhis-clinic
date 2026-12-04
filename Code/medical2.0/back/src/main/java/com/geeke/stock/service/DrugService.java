@@ -18,6 +18,7 @@ import com.geeke.sys.entity.DictItem;
 import com.geeke.sys.service.DictTypeService;
 import com.geeke.sys.utils.SessionUserDto;
 import com.geeke.utils.SessionUtils;
+import com.geeke.utils.NumberUtils;
 import com.geeke.utils.StringUtils;
 import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
@@ -142,7 +143,7 @@ public class DrugService extends CrudService<DrugDao, Drug> {
         // if("0".equals(drug.getIsUnpackSell())){
         drug.setInventory(drug.getInventory() + inventory);
       /*  }else {
-            drug.setInventory(drug.getInventory()+(inventory*Integer.parseInt(drug.getPreparation())));
+            drug.setInventory(drug.getInventory()+(inventory*NumberUtils.toInt(drug.getPreparation(), 1)));
         }*/
 
         drugDao.updateInventory(drug.getId(), drug.getInventory());
@@ -173,7 +174,7 @@ public class DrugService extends CrudService<DrugDao, Drug> {
                 if (!Objects.isNull(drug.getStock()) && !Objects.isNull(drug.getStock().getStorageStock())) {
                     String inventory =
                             drug.getStock().getStorageStock().subtract((drug.getStock().getUsedStock().add(drug.getStock().getReimburseStock()))).stripTrailingZeros().toPlainString();
-                    drug.setInventory(Integer.parseInt(inventory));
+                    drug.setInventory(NumberUtils.toInt(inventory));
                 } else {
                     drug.setInventory(0);
                 }
@@ -362,7 +363,7 @@ public class DrugService extends CrudService<DrugDao, Drug> {
                         task.setRemarks(row.getCell(20).getStringCellValue());
                     }
                     if (row.getCell(21) != null){
-                        task.setTotal(Integer.parseInt(row.getCell(21).getStringCellValue()));
+                        task.setTotal(NumberUtils.toInt(row.getCell(21).getStringCellValue()));
                     }
                     task.setCompany(company);
                     this.save(task).getId();

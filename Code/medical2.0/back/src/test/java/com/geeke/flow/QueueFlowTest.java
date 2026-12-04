@@ -115,6 +115,24 @@ public class QueueFlowTest extends FlowTestSupport {
     }
 
     @Test
+    public void emptyCallMarksPassedInsteadOfFinishedAndCanBeRecalled() {
+        Registration registration = newRegistration(newPatient("空叫过号甲"));
+        queueTicketService.ensureTickets(COMPANY_ID, today());
+
+        QueueTicketVO called = queueTicketService.callNext(COMPANY_ID, DOCTOR_ID, "医生001");
+        assertNotNull(called);
+        QueueTicketVO empty = queueTicketService.callNext(COMPANY_ID, DOCTOR_ID, "医生001");
+        assertNull(empty);
+
+        QueueTicket ticket = queueTicketDao.getEntityByRegistrationId(registration.getId());
+        assertEquals("空叫应置为过号而不是已就诊", "2", ticket.getStatus());
+
+        QueueTicketVO recalled = queueTicketService.recall(COMPANY_ID, ticket.getId(), "医生001");
+        assertNotNull(recalled);
+        assertEquals("1", recalled.getStatus());
+    }
+
+    @Test
     public void passRemovesNumberFromWaiting() {
         Registration first = newRegistration(newPatient("过号甲"));
         newRegistration(newPatient("过号乙"));

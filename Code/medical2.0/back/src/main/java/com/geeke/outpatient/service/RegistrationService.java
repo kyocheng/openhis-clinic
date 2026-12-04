@@ -49,11 +49,12 @@ public class RegistrationService extends CrudService<RegistrationDao, Registrati
     }
     @Transactional(readOnly = false)
     public int updateStatusByCompanyId(String companyId){
-        //计算过期时间
-        long time = new Date().getTime();
-        Date date = new Date(time - 60 * 60 * 24 * 1000);
-        Date date1 = new Date(time - 60 * 60 * 24 * 1000);
-        return dao.updateStatusByCompanyId(companyId,date,date1);
+        // 待就诊超时：以签到时间（或创建时间）为准；待签到超时：以预约时间为准。
+        // 两者必须分开，否则“创建超过 24 小时”的未来预约会被误判为失效。
+        long now = new Date().getTime();
+        Date waitingBefore = new Date(now - 60 * 60 * 24 * 1000L);
+        Date subscribeBefore = new Date(now - 60 * 60 * 24 * 1000L);
+        return dao.updateStatusByCompanyId(companyId, waitingBefore, subscribeBefore);
     }
     /**
      * 退号
@@ -165,8 +166,10 @@ public class RegistrationService extends CrudService<RegistrationDao, Registrati
         TreeSet<Registration> registrations = new TreeSet<>(new Comparator<Registration>() {
             @Override
             public int compare(Registration o1, Registration o2) {
-                int i =(int)(o2.getUpdateDate().getTime()-o1.getUpdateDate().getTime());
-                return i;
+                long t1 = o1.getUpdateDate() == null ? 0L : o1.getUpdateDate().getTime();
+                long t2 = o2.getUpdateDate() == null ? 0L : o2.getUpdateDate().getTime();
+                int byTime = Long.compare(t2, t1);
+                return byTime != 0 ? byTime : o1.getId().compareTo(o2.getId());
             }
         });
         //通过openid获取到对应的用户
@@ -178,14 +181,9 @@ public class RegistrationService extends CrudService<RegistrationDao, Registrati
             }
         }
         List<Registration> list = new ArrayList<>(registrations);
-        List<Registration> registrationList = null;
-        if(list.size()<=10&&offset==0){
-            registrationList = list;
-        }else if(list.size()<=10&&offset>0){
-            registrationList = null;
-        }else {
-            registrationList = list.subList(offset*limit, (offset*limit+limit));
-        }
+        int from = Math.min(Math.max(offset, 0), list.size());
+        int to = Math.min(from + limit, list.size());
+        List<Registration> registrationList = list.subList(from, to);
         return new Page(list.size(),registrationList);
     }
 

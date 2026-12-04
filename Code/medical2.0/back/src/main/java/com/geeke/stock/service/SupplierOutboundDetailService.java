@@ -93,7 +93,10 @@ public class SupplierOutboundDetailService extends CrudService<SupplierOutboundD
                 throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "动态库存记录不存在"));
             }
 
-            if (queryStorageControl.getSurplusStock().compareTo(d.getNumber()) < 0) {
+            //锁定库存：occupy 是“已锁定”，可用量必须按 surplus - occupy 判断，
+            //否则多张出库单可以重复锁定同一份可用库存。
+            BigDecimal available = queryStorageControl.getSurplusStock().subtract(queryStorageControl.getOccupyStock());
+            if (available.compareTo(d.getNumber()) < 0) {
                 throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "可用库存不够"));
             }
             queryStorageControl.setOccupyStock(queryStorageControl.getOccupyStock().add(d.getNumber()));
@@ -150,15 +153,14 @@ public class SupplierOutboundDetailService extends CrudService<SupplierOutboundD
         MedicinalStorageControl medicinalStorageControl = medicinalStorageControlService.get(detail.getMedicinalStorage().getId());//old.getMedicinalStorage();
         BigDecimal addNumber = detail.getNumber().subtract(old.getNumber());//增加冻结的数量
         if (addNumber.compareTo(BigDecimal.ZERO) > 0) {
-            if (addNumber.compareTo(medicinalStorageControl.getSurplusStock()) > 0) {
+            BigDecimal available = medicinalStorageControl.getSurplusStock()
+                    .subtract(medicinalStorageControl.getOccupyStock());
+            if (addNumber.compareTo(available) > 0) {
                 throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "可用库存不够"));
             }
-            medicinalStorageControl.setOccupyStock(medicinalStorageControl.getOccupyStock().add(addNumber));
-            medicinalStorageControl.setSurplusStock(medicinalStorageControl.getSurplusStock().subtract(addNumber));
-        } else {
-            medicinalStorageControl.setOccupyStock(medicinalStorageControl.getOccupyStock().subtract(addNumber));
-            medicinalStorageControl.setSurplusStock(medicinalStorageControl.getSurplusStock().add(addNumber));
         }
+        // surplus 在审核时才扣减，这里只调整占用；addNumber 为负时即释放占用
+        medicinalStorageControl.setOccupyStock(medicinalStorageControl.getOccupyStock().add(addNumber));
         medicinalStorageControlService.save(medicinalStorageControl);
     }
 

@@ -123,6 +123,9 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
             parameters.add(new Parameter("drug_stuff_id", "=", medicinalStorageControl.getDrugStuffId()));
             parameters.add(new Parameter("company_id", "=", medicinalStorageControl.getCompany().getId()));
             List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
+            if (CollectionUtils.isEmpty(medicinalStockControlList)) {
+                throw new RuntimeException("入库失败，未找到药品/材料的库存总控制记录！");
+            }
             MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
             medicinalStockControl.setStorageStock(medicinalStockControl.getStorageStock().add(medicinalStorageControl.getStorageStock()));
             medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().add(medicinalStorageControl.getSurplusStock()));
@@ -184,10 +187,10 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
                 super.save(medicinalStorageControl);
 
                 //2.更新动态库存入库汇总控制记录，把总入库量和总的可用量减去作废的量
-                parameters.clear();
-                parameters.add(new Parameter("drug_stuff_id", "=", medicinalStorageControl.getDrugStuffId()));
-                List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-                MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+                MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                        medicinalStorageControl.getDrugStuffId(),
+                        medicinalStorageControl.getCompany() == null ? null : medicinalStorageControl.getCompany().getId(),
+                        medicinalStorageControl.getDrugStuffName());
                 medicinalStockControl.setStorageStock(medicinalStockControl.getStorageStock().subtract(storageStock));
                 medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().subtract(surplusStock));
                 this.medicinalStockControlService.save(medicinalStockControl);
@@ -236,10 +239,10 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
         medicinalStorageControl.setReimburseStock(reimburseStock.add(surplusStock));
         super.save(medicinalStorageControl);
 
-        parameters.clear();
-        parameters.add(new Parameter("drug_stuff_id", "=", medicinalStorageControl.getDrugStuffId()));
-        List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-        MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+        MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                medicinalStorageControl.getDrugStuffId(),
+                medicinalStorageControl.getCompany() == null ? null : medicinalStorageControl.getCompany().getId(),
+                medicinalStorageControl.getDrugStuffName());
         medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().subtract(surplusStock));
         medicinalStockControl.setReimburseStock(medicinalStockControl.getReimburseStock().add(surplusStock));
         this.medicinalStockControlService.save(medicinalStockControl);
@@ -296,15 +299,11 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
             //TODO: 还回去刚好遇到入库明细到期了怎么处理？    解决方法：不处理，之前怎么占用的现在就怎么还回去
             super.save(medicinalStorageControl);
 
-            //更新总控制的预占用
-            parameters.clear();
-            parameters.add(new Parameter("drug_stuff_id", "=", medicinalStockRecord.getDrugStuffId()));
-            List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-            if (CollectionUtils.isEmpty(medicinalStockControlList))
-            {
-                return;
-            }
-            MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+            //更新总控制的预占用（必须按公司定位，避免写到其他诊所的汇总行）
+            MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                    medicinalStockRecord.getDrugStuffId(),
+                    medicinalStockRecord.getCompany() == null ? null : medicinalStockRecord.getCompany().getId(),
+                    medicinalStockRecord.getDrugStuffName());
             medicinalStockControl.setOccupyStock(medicinalStockControl.getOccupyStock().subtract(operationStock));   //当前占用库存数应该减回去
             medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().add(operationStock));     //剩余可用库存数应该加回去
             this.medicinalStockControlService.save(medicinalStockControl);
@@ -511,15 +510,11 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
             medicinalStorageControl.setOccupyStock(medicinalStorageControl.getOccupyStock().subtract(operationStock));   //当前占用库存数应该减回去
             super.save(medicinalStorageControl);
 
-            //更新总控制的预占用
-            parameters.clear();
-            parameters.add(new Parameter("drug_stuff_id", "=", medicinalStockRecord.getDrugStuffId()));
-            List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-            if (CollectionUtils.isEmpty(medicinalStockControlList))
-            {
-                throw new RuntimeException("动态库存控制失败，未找到物品[ " + medicinalStockRecord.getDrugStuffName() + " ]的库存总控制记录。");
-            }
-            MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+            //更新总控制的预占用（必须按公司定位）
+            MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                    medicinalStockRecord.getDrugStuffId(),
+                    medicinalStockRecord.getCompany() == null ? null : medicinalStockRecord.getCompany().getId(),
+                    medicinalStockRecord.getDrugStuffName());
             medicinalStockControl.setUsedStock(medicinalStockControl.getUsedStock().add(operationStock));            //当前已使用库存数应该加上去
             medicinalStockControl.setOccupyStock(medicinalStockControl.getOccupyStock().subtract(operationStock));   //当前占用库存数应该减回去
             this.medicinalStockControlService.save(medicinalStockControl);
@@ -586,15 +581,11 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
 
             super.save(medicinalStorageControl);
 
-            //更新总控制的预占用
-            parameters.clear();
-            parameters.add(new Parameter("drug_stuff_id", "=", medicinalStockRecord.getDrugStuffId()));
-            List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-            if (CollectionUtils.isEmpty(medicinalStockControlList))
-            {
-                throw new RuntimeException("动态库存控制失败，未找到物品[ " + medicinalStockRecord.getDrugStuffName() + " ]的库存总控制记录。");
-            }
-            MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+            //更新总控制的预占用（必须按公司定位）
+            MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                    medicinalStockRecord.getDrugStuffId(),
+                    medicinalStockRecord.getCompany() == null ? null : medicinalStockRecord.getCompany().getId(),
+                    medicinalStockRecord.getDrugStuffName());
             medicinalStockControl.setUsedStock(medicinalStockControl.getUsedStock().subtract(operationStock));            //当前已使用库存数应该减回去
             BigDecimal returnTodoFeeStock2 =medicinalStockControl.getReturnTodoFeeStock()==null?new BigDecimal("0"):medicinalStockControl.getReturnTodoFeeStock();
             medicinalStockControl.setReturnTodoFeeStock(returnTodoFeeStock2.add(operationStock));
@@ -645,20 +636,20 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
             }
             MedicinalStorageControl medicinalStorageControl = medicinalStorageControlList.get(0);
             medicinalStorageControl.setSurplusStock(medicinalStorageControl.getSurplusStock().add(operationStock));            //当前剩余可用库存数应该加回去
-            medicinalStorageControl.setReturnTodoFeeStock(medicinalStorageControl.getReturnTodoFeeStock().subtract(operationStock));
+            BigDecimal returnTodoFee1 = medicinalStorageControl.getReturnTodoFeeStock() == null
+                    ? BigDecimal.ZERO : medicinalStorageControl.getReturnTodoFeeStock();
+            medicinalStorageControl.setReturnTodoFeeStock(returnTodoFee1.subtract(operationStock));
             super.save(medicinalStorageControl);
 
-            //更新总控制的预占用
-            parameters.clear();
-            parameters.add(new Parameter("drug_stuff_id", "=", medicinalStockRecord.getDrugStuffId()));
-            List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-            if (CollectionUtils.isEmpty(medicinalStockControlList))
-            {
-                throw new RuntimeException("动态库存控制失败，未找到物品[ " + medicinalStockRecord.getDrugStuffName() + " ]的库存总控制记录。");
-            }
-            MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+            //更新总控制的预占用（必须按公司定位）
+            MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                    medicinalStockRecord.getDrugStuffId(),
+                    medicinalStockRecord.getCompany() == null ? null : medicinalStockRecord.getCompany().getId(),
+                    medicinalStockRecord.getDrugStuffName());
             medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().add(operationStock));            //当前剩余可用库存数应该加回去
-            medicinalStockControl.setReturnTodoFeeStock(medicinalStockControl.getReturnTodoFeeStock().subtract(operationStock));
+            BigDecimal returnTodoFee2 = medicinalStockControl.getReturnTodoFeeStock() == null
+                    ? BigDecimal.ZERO : medicinalStockControl.getReturnTodoFeeStock();
+            medicinalStockControl.setReturnTodoFeeStock(returnTodoFee2.subtract(operationStock));
             this.medicinalStockControlService.save(medicinalStockControl);
 
             //更新动态库存的操作记录状态
@@ -687,6 +678,20 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
         }
         BigDecimal total = this.dao.getByDrugOrStuffIds(drugOrStuffIds);
         return total == null ? BigDecimal.ZERO : total;
+    }
+
+    /**
+     * 按 (drug_stuff_id, company_id) 精确获取总控制记录，避免多诊所共享同一药品时写到别家账上。
+     */
+    private MedicinalStockControl getStockControlOrThrow(String drugStuffId, String companyId, String drugStuffName) {
+        if (StringUtils.isBlank(drugStuffId) || StringUtils.isBlank(companyId)) {
+            throw new RuntimeException("动态库存控制失败，药品/材料或诊所信息为空。");
+        }
+        List<MedicinalStockControl> list = this.medicinalStockControlService.getByDrugOrStuffId(drugStuffId, companyId);
+        if (CollectionUtils.isEmpty(list)) {
+            throw new RuntimeException("动态库存控制失败，未找到物品[ " + drugStuffName + " ]的库存总控制记录。");
+        }
+        return list.get(0);
     }
 
 
@@ -735,15 +740,11 @@ public class MedicinalStorageControlService extends CrudService<MedicinalStorage
             medicinalStorageControl.setSurplusStock(medicinalStorageControl.getSurplusStock().add(operationStock));
             super.save(medicinalStorageControl);
 
-            //更新总控制的预占用
-            parameters.clear();
-            parameters.add(new Parameter("drug_stuff_id", "=", medicinalStockRecord.getDrugStuffId()));
-            List<MedicinalStockControl> medicinalStockControlList = this.medicinalStockControlService.listAll(parameters, "");
-            if (CollectionUtils.isEmpty(medicinalStockControlList))
-            {
-                throw new RuntimeException("动态库存控制失败，未找到物品[ " + medicinalStockRecord.getDrugStuffName() + " ]的库存总控制记录。");
-            }
-            MedicinalStockControl medicinalStockControl = medicinalStockControlList.get(0);
+            //更新总控制的预占用（必须按公司定位）
+            MedicinalStockControl medicinalStockControl = getStockControlOrThrow(
+                    medicinalStockRecord.getDrugStuffId(),
+                    medicinalStockRecord.getCompany() == null ? null : medicinalStockRecord.getCompany().getId(),
+                    medicinalStockRecord.getDrugStuffName());
             medicinalStockControl.setUsedStock(medicinalStockControl.getUsedStock().subtract(operationStock));            //当前已使用库存数应该减回去
             medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().add(operationStock));
 //            BigDecimal returnTodoFeeStock2 =medicinalStockControl.getReturnTodoFeeStock()==null?new BigDecimal("0"):medicinalStockControl.getReturnTodoFeeStock();

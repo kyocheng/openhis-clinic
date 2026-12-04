@@ -73,7 +73,7 @@
         IFNULL(supplierStock.retail_price,'') AS 'supplierStock.retail_price',
         IFNULL(supplierStock.batch_no,'') AS 'supplierStock.batchNo',
         IFNULL(supplierStock.produce_date,'') AS 'supplierStock.produce_date',
-        IFNULL(supplierStock.end_date,'') AS 'supplierStock.end_date'
+        supplierStock.end_date AS 'supplierStock.end_date'
     </sql>
     
     <sql id="medicinalStorageControlJoins">
@@ -406,8 +406,8 @@
         and sge.examine not in ('supplierStorageExamineStatus_2')
         and a.surplus_stock > 0
         and a.del_flag = 0
-        and supplierStock.end_date >= sysdate()
-        order by a.create_date asc
+        and coalesce(supplierStock.end_date, '9999-12-31') >= sysdate()
+        order by coalesce(supplierStock.end_date, '9999-12-31') asc, a.create_date asc
     </select>
 
     <select id="getSurplusStockByDrugStuffIdTo" resultType="com.geeke.stock.entity.MedicinalStorageControl">
@@ -437,8 +437,8 @@
         and sge.examine not in ('supplierStorageExamineStatus_2')
         and a.surplus_stock > 0
         and a.del_flag = 0
-        and supplierStock.end_date >= sysdate()
-        order by a.create_date asc
+        and coalesce(supplierStock.end_date, '9999-12-31') >= sysdate()
+        order by coalesce(supplierStock.end_date, '9999-12-31') asc, a.create_date asc
     </select>
 
     <select id="getAll" resultType="com.geeke.stock.entity.MedicinalStorageControl">

@@ -65,9 +65,8 @@ public class PatientService extends CrudService<PatientDao, Patient>{
            //判断电话号码是否存在
            if(!Objects.equals(patient.getPhone(),"") && patient.getPhone()!=null){
                List<Patient> patients = patientDao.countPatientByPhone(patient.getPhone(), patient.getCompany().getId(),patient.getId());
-               if(patients.size()>0&&!Objects.equals(patients.get(0).getPhone(),patient.getPhone())){
+               if(!CollectionUtils.isEmpty(patients)){
                    throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "患者联系方式已存在"));
-
                }
            }
 

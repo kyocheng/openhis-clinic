@@ -21,9 +21,9 @@
     
     <sql id="dispensingJoins">
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN registration registration ON registration.id = a.registration_id
+        INNER JOIN registration registration ON registration.id = a.registration_id
         LEFT JOIN supplier_stock supplierStock ON supplierStock.id = a.supplier_stock_id
-        LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
+        INNER JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
     </sql>
     
     <select id="get" resultType="com.geeke.stock.entity.Dispensing">
@@ -251,19 +251,20 @@
     <select id="reportListCount" resultType="int">
         SELECT COUNT(*) FROM dispensing a
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN registration registration ON registration.id = a.registration_id
+        INNER JOIN registration registration ON registration.id = a.registration_id
         LEFT JOIN supplier_stock supplierStock ON supplierStock.id = a.supplier_stock_id
-        LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
+        INNER JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
         LEFT JOIN drug drug on drug.id = supplierStock.drug_id
         LEFT JOIN sys_dict_item medicalType ON medicalType.value = drug.type
         LEFT JOIN sys_dict_item drugUnitType ON drugUnitType.value = drug.preparation_unit
         LEFT JOIN manufacture_factory factory ON factory.id = supplierStock.factory
-        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id
+        INNER JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id AND recipelDetail.del_flag = '0'
         <where>
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             AND supplierStock.drug_id is not null
+            AND supplierStock.del_flag = '0'
             <include refid="Common.whereParams"/>
         </where>
     </select>
@@ -300,13 +301,14 @@
         LEFT JOIN sys_dict_item drugUnitType ON drugUnitType.value = drug.preparation_unit
         LEFT JOIN sys_dict_item drugUnitTypeTo ON drugUnitTypeTo.value = drug.pack
         LEFT JOIN manufacture_factory factory ON factory.id = supplierStock.factory
-        inner JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id
+        inner JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id AND recipelDetail.del_flag = '0'
 <!--        where a.company_id = #{companyId} and supplierStock.drug_id is not null;-->
         <where>
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             AND supplierStock.drug_id is not null
+            AND supplierStock.del_flag = '0'
             <include refid="Common.whereParams"/>
         </where>
         <choose>
@@ -328,20 +330,21 @@
         (sum(TRUNCATE(((recipelDetail.all_fee / recipelDetail.total) * a.number),2)) - sum((a.number * supplierStock.least_bid))) profitAmount
         FROM dispensing a
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN registration registration ON registration.id = a.registration_id
+        INNER JOIN registration registration ON registration.id = a.registration_id
         LEFT JOIN supplier_stock supplierStock ON supplierStock.id = a.supplier_stock_id
-        LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
+        INNER JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
         LEFT JOIN drug drug on drug.id = supplierStock.drug_id
         LEFT JOIN sys_dict_item medicalType ON medicalType.value = drug.type
         LEFT JOIN sys_dict_item drugUnitType ON drugUnitType.value = drug.preparation_unit
         LEFT JOIN manufacture_factory factory ON factory.id = supplierStock.factory
-        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id
+        INNER JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id AND recipelDetail.del_flag = '0'
 <!--        where a.company_id = #{companyId} and supplierStock.drug_id is not null;-->
         <where>
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             AND supplierStock.drug_id is not null
+            AND supplierStock.del_flag = '0'
             <include refid="Common.whereParams"/>
         </where>
         <choose>
@@ -357,19 +360,20 @@
     <select id="getOrganizationListCount" resultType="java.lang.Integer">
         SELECT COUNT(*) FROM dispensing a
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN registration registration ON registration.id = a.registration_id
+        INNER JOIN registration registration ON registration.id = a.registration_id
         LEFT JOIN supplier_stock supplierStock ON supplierStock.id = a.supplier_stock_id
-        LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
+        INNER JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
         LEFT JOIN drug drug on drug.id = supplierStock.drug_id
         LEFT JOIN sys_dict_item medicalType ON medicalType.value = drug.type
         LEFT JOIN sys_dict_item drugUnitType ON drugUnitType.value = drug.preparation_unit
         LEFT JOIN manufacture_factory factory ON factory.id = supplierStock.factory
-        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id
+        INNER JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id AND recipelDetail.del_flag = '0'
         <where>
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             AND supplierStock.drug_id is not null
+            AND supplierStock.del_flag = '0'
             <include refid="Common.whereParams"/>
         </where>
     </select>
@@ -394,20 +398,21 @@
         a.create_date dispensingDate
         FROM dispensing a
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN registration registration ON registration.id = a.registration_id
+        INNER JOIN registration registration ON registration.id = a.registration_id
         LEFT JOIN supplier_stock supplierStock ON supplierStock.id = a.supplier_stock_id
-        LEFT JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
+        INNER JOIN recipel_info recipelInfo ON recipelInfo.id = a.recipel_info_id
         LEFT JOIN drug drug on drug.id = supplierStock.drug_id
         LEFT JOIN sys_dict_item medicalType ON medicalType.value = drug.type
         LEFT JOIN sys_dict_item drugUnitType ON drugUnitType.value = drug.preparation_unit
         LEFT JOIN manufacture_factory factory ON factory.id = supplierStock.factory
-        LEFT JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id
+        INNER JOIN recipel_detail recipelDetail ON recipelDetail.recipel_info_id = recipelInfo.id AND recipelDetail.drug_stuff_id = supplierStock.drug_id AND recipelDetail.del_flag = '0'
         <!--        where a.company_id = #{companyId} and supplierStock.drug_id is not null;-->
         <where>
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             AND supplierStock.drug_id is not null
+            AND supplierStock.del_flag = '0'
             <include refid="Common.whereParams"/>
         </where>
         <choose>

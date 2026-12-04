@@ -97,6 +97,19 @@ public class SupplierStockService extends CrudService<SupplierStockDao, Supplier
         List<Parameter> parameters = new ArrayList<>();
         String registrationId = dispensingEvt.getRegistrationId();
         Registration registration = registrationService.get(registrationId);
+        if (registration == null) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "挂号信息不存在，无法发药/退药"));
+        }
+        // 先校验处方归属，避免在越权处方上先执行库存实占/回退
+        if (!CollectionUtils.isEmpty(dispensingEvt.getRecipelInfoIdList())) {
+            for (String recipelInfoId : dispensingEvt.getRecipelInfoIdList()) {
+                RecipelInfo recipelInfo = this.recipelInfoService.get(recipelInfoId);
+                if (recipelInfo == null) {
+                    throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "处方信息不存在"));
+                }
+                assertRecipelBelongsTo(recipelInfo, registration, company);
+            }
+        }
         if ("0".equals(dispensingEvt.getDispensingType())) {
 
             //发药
@@ -197,6 +210,23 @@ public class SupplierStockService extends CrudService<SupplierStockDao, Supplier
         registration.setDispensingStatus(dispensingEvt.getDispensingStatus());
         //registration.setDispensingDate(new Date());
         registrationService.save(registration);
+    }
+
+    /**
+     * 校验处方属于当前挂号与当前诊所，防止跨患者/跨租户发药退药。
+     */
+    private void assertRecipelBelongsTo(RecipelInfo recipelInfo, Registration registration, Company company) {
+        String registrationOfRecipel = recipelInfo.getRegistration() == null ? null
+                : recipelInfo.getRegistration().getId();
+        if (registrationOfRecipel == null || !registration.getId().equals(registrationOfRecipel)) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002,
+                    "处方不属于当前挂号，不能发药/退药"));
+        }
+        if (company != null && recipelInfo.getCompany() != null
+                && !company.getId().equals(recipelInfo.getCompany().getId())) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002,
+                    "处方不属于当前诊所，不能发药/退药"));
+        }
     }
 
     //循环减库存
@@ -366,7 +396,7 @@ public class SupplierStockService extends CrudService<SupplierStockDao, Supplier
                 if (!Objects.isNull(supplierStock.getMedicinalStorageControl()) && !Objects.isNull(supplierStock.getMedicinalStorageControl().getStorageStock())) {
                     String number =
                             supplierStock.getMedicinalStorageControl().getStorageStock().subtract(supplierStock.getMedicinalStorageControl().getUsedStock().add(supplierStock.getMedicinalStorageControl().getReimburseStock())).stripTrailingZeros().toPlainString();
-                    supplierStock.setNumber(Integer.parseInt(number));
+                    supplierStock.setNumber(new BigDecimal(number).intValue());
                 } else {
                     supplierStock.setNumber(0);
                 }
@@ -378,7 +408,12 @@ public class SupplierStockService extends CrudService<SupplierStockDao, Supplier
 
     public Page<SupplierStock> getStuffIndateWarning(List<Parameter> parameters, int offset, int limit,
                                                      String orderby) {
-        PageRequest pageRequest = new PageRequest(offset, limit, parameters, orderby);
+        Optional<Parameter> cartOptional = parameters.stream()
+                .filter(item -> item.getColumnName().equals("`company_id`")).findFirst();
+        parameters.remove(0);
+        String id = (String) cartOptional.get().getValue();
+        String institution = companyService.getInstitution(id);
+        PageRequest pageRequest = new PageRequest(offset, limit, parameters, orderby, id, institution);
         int total = this.dao.countStuffWarning(pageRequest);
         List<SupplierStock> list = null;
         if (total > 0) {
@@ -389,7 +424,7 @@ public class SupplierStockService extends CrudService<SupplierStockDao, Supplier
                 if (!Objects.isNull(supplierStock.getMedicinalStorageControl()) && !Objects.isNull(supplierStock.getMedicinalStorageControl().getStorageStock())) {
                     String number =
                             supplierStock.getMedicinalStorageControl().getStorageStock().subtract(supplierStock.getMedicinalStorageControl().getUsedStock().add(supplierStock.getMedicinalStorageControl().getReimburseStock())).stripTrailingZeros().toPlainString();
-                    supplierStock.setNumber(Integer.parseInt(number));
+                    supplierStock.setNumber(new BigDecimal(number).intValue());
                 } else {
                     supplierStock.setNumber(0);
                 }

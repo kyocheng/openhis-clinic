@@ -58,6 +58,7 @@
     <select id="listcount" resultType="com.geeke.outpatient.entity.scheduling">
         select * from scheduling_data sd where company_id =#{companyid} and userid =#{userid}
         and date(schedulingtime)=date(#{schedulingtime})  and del_flag='0'
+        <if test="timeid != null and timeid != ''">and timeid = #{timeid}</if>
     </select>
     <select id="listschedulingmx" resultType="com.geeke.outpatient.entity.schedulingmxDTO">
         select a.id,a.patient_id, p.name,sdib.name gendername,p.age,a.subscribe_date ,su.name ysname,sue.office ksname,sdia.name sourcename,
@@ -124,6 +125,7 @@
         where userid=#{userid} and date(schedulingtime) =date(#{schedulingtime})
         and company_id =#{companyid}
         and del_flag ='0' and is_locked ='0'
+        <if test="timeid != null and timeid != ''">and timeid = #{timeid}</if>
     </update>
 
 </mapper>

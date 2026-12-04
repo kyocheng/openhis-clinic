@@ -2,6 +2,8 @@ package com.geeke.toll.entity;
 
 import lombok.Data;
 
+import java.math.BigDecimal;
+
 @Data
 public class Ypjxc {
     /*
@@ -59,59 +61,59 @@ public class Ypjxc {
     /*
     期初数量
      */
-    private  Integer qcsl;
+    private BigDecimal qcsl;
     /*
     期初成本
      */
-    private  Integer qccb;
+    private BigDecimal qccb;
     /*
     本期入库数量
      */
-    private  Integer bqrk;
+    private BigDecimal bqrk;
     /*
     本期入库成本
      */
-    private  Integer bqrkcb;
+    private BigDecimal bqrkcb;
     /*
     本期入库销售额
      */
-    private  Integer bqrkxse;
+    private BigDecimal bqrkxse;
     /*
     本期出库数量
      */
-    private  Integer bqcksl;
+    private BigDecimal bqcksl;
     /*
     本期出库成本
      */
-    private  Integer bqckcb;
+    private BigDecimal bqckcb;
     /*
     本期出库销售额
      */
-    private  Integer bqckxse;
+    private BigDecimal bqckxse;
     /*
     本期盘点数量
      */
-    private  Integer bqpdsl;
+    private BigDecimal bqpdsl;
     /*
     本期盘点成本
      */
-    private  Integer bqpdcb;
+    private BigDecimal bqpdcb;
     /*
     本期盘点销售额
      */
-    private  Integer bqpdxse;
+    private BigDecimal bqpdxse;
     /*
     期末数量
      */
-    private  Integer qmsl;
+    private BigDecimal qmsl;
     /*
     期末成本
      */
-    private  Integer qmcb;
+    private BigDecimal qmcb;
     /*
     期末销售额
      */
-    private  Integer qmxse;
+    private BigDecimal qmxse;
 
     /**
      * 分类

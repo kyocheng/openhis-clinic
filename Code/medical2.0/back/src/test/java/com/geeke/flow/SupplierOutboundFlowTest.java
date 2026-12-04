@@ -85,6 +85,35 @@ public class SupplierOutboundFlowTest extends FlowTestSupport {
         }
     }
 
+    @Test
+    public void saveReservesOccupyWithoutReducingSurplus() {
+        stockIn(DRUG_ID, 100, daysFromNow(365));
+        String storageId = latestStorageId();
+
+        createOutbound(storageId, 60);
+
+        BigDecimal surplus = jdbcTemplate.queryForObject(
+                "select surplus_stock from medicinal_storage_control where id = ?", BigDecimal.class, storageId);
+        BigDecimal occupy = jdbcTemplate.queryForObject(
+                "select occupy_stock from medicinal_storage_control where id = ?", BigDecimal.class, storageId);
+        assertEquals(0, surplus.compareTo(new BigDecimal("100")));
+        assertEquals(0, occupy.compareTo(new BigDecimal("60")));
+    }
+
+    @Test
+    public void secondOutboundCannotExceedRemainingAvailable() {
+        stockIn(DRUG_ID, 100, daysFromNow(365));
+        String storageId = latestStorageId();
+        createOutbound(storageId, 60);
+
+        try {
+            createOutbound(storageId, 50);
+            fail("第二张出库单不应再占用已被锁定的可用库存");
+        } catch (RuntimeException expected) {
+            assertTrue(expected.getMessage() == null || expected.getMessage().contains("库存不够"));
+        }
+    }
+
     private String latestStorageId() {
         String storageId = jdbcTemplate.queryForObject(
                 "select id from medicinal_storage_control where drug_stuff_id = ? and company_id = ? " +

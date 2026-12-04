@@ -132,6 +132,9 @@ public class InventoryVerificationService extends CrudService<InventoryVerificat
     @Transactional(readOnly = false)
     public InventoryVerification accomplishInventoryVerification(InventoryVerification inventoryVerification) {
         int i = this.dao.accomplishInventoryVerification(inventoryVerification);
+        if (i == 0) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "盘点单不存在或已完成，不能重复盘点"));
+        }
         //完成盘点后去进行相关的库存增减工作
         System.out.println(inventoryVerification);
         if(Objects.equals(inventoryVerification.getType(),"0")){
@@ -178,17 +181,19 @@ public class InventoryVerificationService extends CrudService<InventoryVerificat
     private void addStock(List<MedicinalStorageControl> medicinalStorageControls, Integer profitAndLoss,InventoryVerificationDetail inventoryVerificationDetail) {
         if(!CollectionUtils.isEmpty(medicinalStorageControls)){
             MedicinalStorageControl medicinalStorageControl = medicinalStorageControls.get(0);
-            BigDecimal add = medicinalStorageControl.getStorageStock().add(new BigDecimal(profitAndLoss));
-            medicinalStorageControl.setStorageStock(add);
-            medicinalStorageControl.setSurplusStock(add);
+            BigDecimal delta = new BigDecimal(profitAndLoss);
+            medicinalStorageControl.setStorageStock(medicinalStorageControl.getStorageStock().add(delta));
+            medicinalStorageControl.setSurplusStock(medicinalStorageControl.getSurplusStock().add(delta));
             medicinalStorageControlService.save(medicinalStorageControl);
 
             //将动态库存总控制表进行库存增加
             ArrayList<Parameter> parameters = new ArrayList<>();
-            parameters.add(new Parameter("drug_stuff_id","=",medicinalStorageControl.getDrug().getId()));
+            parameters.add(new Parameter("drug_stuff_id","=",medicinalStorageControl.getDrugStuffId()));
+            parameters.add(new Parameter("company_id","=",medicinalStorageControl.getCompany().getId()));
             List<MedicinalStockControl> medicinalStockControls = medicinalStockControlService.listAll(parameters, "");
-            if(CollectionUtils.isEmpty(medicinalStorageControls)){
-                return;
+            if(CollectionUtils.isEmpty(medicinalStockControls)){
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001,
+                        "未找到[" + medicinalStorageControl.getDrugStuffName() + "]的库存总控制记录"));
             }
 
             //库存操作记录
@@ -198,7 +203,8 @@ public class InventoryVerificationService extends CrudService<InventoryVerificat
             medicinalStockRecord.setCompany(medicinalStorageControl.getCompany());
             medicinalStockRecord.setDrugStuffId(medicinalStorageControl.getDrugStuffId());
             medicinalStockRecord.setStorageId(medicinalStorageControl.getStorageId());
-            if(inventoryVerificationDetail.getDrug()!=null&&Objects.equals("",inventoryVerificationDetail.getDrug().getId())){
+            if(inventoryVerificationDetail.getDrug()!=null
+                    && StringUtils.isNotBlank(inventoryVerificationDetail.getDrug().getId())){
                 medicinalStockRecord.setType(1);
             }else {
                 medicinalStockRecord.setType(2);
@@ -209,9 +215,8 @@ public class InventoryVerificationService extends CrudService<InventoryVerificat
 
             //动态库存总控制表修改
             MedicinalStockControl medicinalStockControl = medicinalStockControls.get(0);
-            BigDecimal add1 = medicinalStockControl.getStorageStock().add(new BigDecimal(profitAndLoss));
-            medicinalStockControl.setStorageStock(add1);
-            medicinalStockControl.setSurplusStock(add1);
+            medicinalStockControl.setStorageStock(medicinalStockControl.getStorageStock().add(delta));
+            medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().add(delta));
             medicinalStockControlService.save(medicinalStockControl);
 
             InventoryVerificationRecord inventoryVerificationRecord = new InventoryVerificationRecord();
@@ -228,24 +233,25 @@ public class InventoryVerificationService extends CrudService<InventoryVerificat
     private void stockReduction(List<MedicinalStorageControl> medicinalStorageControls, Integer profitAndLoss,InventoryVerificationDetail inventoryVerificationDetail) {
         if(!CollectionUtils.isEmpty(medicinalStorageControls)){
             MedicinalStorageControl medicinalStorageControl = medicinalStorageControls.get(0);
-            BigDecimal add = medicinalStorageControl.getStorageStock().add(new BigDecimal(profitAndLoss));
-            medicinalStorageControl.setStorageStock(add);
-            medicinalStorageControl.setSurplusStock(add);
+            BigDecimal delta = new BigDecimal(profitAndLoss);
+            medicinalStorageControl.setStorageStock(medicinalStorageControl.getStorageStock().add(delta));
+            medicinalStorageControl.setSurplusStock(medicinalStorageControl.getSurplusStock().add(delta));
             medicinalStorageControlService.save(medicinalStorageControl);
 
             //将动态库存总控制表进行库存增加
             ArrayList<Parameter> parameters = new ArrayList<>();
-            parameters.add(new Parameter("drug_stuff_id","=",medicinalStorageControl.getDrug().getId()));
+            parameters.add(new Parameter("drug_stuff_id","=",medicinalStorageControl.getDrugStuffId()));
+            parameters.add(new Parameter("company_id","=",medicinalStorageControl.getCompany().getId()));
             List<MedicinalStockControl> medicinalStockControls = medicinalStockControlService.listAll(parameters, "");
-            if(CollectionUtils.isEmpty(medicinalStorageControls)){
-                return;
+            if(CollectionUtils.isEmpty(medicinalStockControls)){
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001,
+                        "未找到[" + medicinalStorageControl.getDrugStuffName() + "]的库存总控制记录"));
             }
 
             //动态库存总控制表修改
             MedicinalStockControl medicinalStockControl = medicinalStockControls.get(0);
-            BigDecimal add1 = medicinalStockControl.getStorageStock().add(new BigDecimal(profitAndLoss));
-            medicinalStockControl.setStorageStock(add1);
-            medicinalStockControl.setSurplusStock(add1);
+            medicinalStockControl.setStorageStock(medicinalStockControl.getStorageStock().add(delta));
+            medicinalStockControl.setSurplusStock(medicinalStockControl.getSurplusStock().add(delta));
             medicinalStockControlService.save(medicinalStockControl);
 
             //库存操作记录
@@ -255,7 +261,8 @@ public class InventoryVerificationService extends CrudService<InventoryVerificat
             medicinalStockRecord.setCompany(medicinalStorageControl.getCompany());
             medicinalStockRecord.setDrugStuffId(medicinalStorageControl.getDrugStuffId());
             medicinalStockRecord.setStorageId(medicinalStorageControl.getStorageId());
-            if(inventoryVerificationDetail.getDrug()!=null&&Objects.equals("",inventoryVerificationDetail.getDrug().getId())){
+            if(inventoryVerificationDetail.getDrug()!=null
+                    && StringUtils.isNotBlank(inventoryVerificationDetail.getDrug().getId())){
                 medicinalStockRecord.setType(1);
             }else {
                 medicinalStockRecord.setType(2);

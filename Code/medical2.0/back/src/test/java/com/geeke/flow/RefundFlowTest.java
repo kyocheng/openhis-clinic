@@ -80,6 +80,28 @@ public class RefundFlowTest extends FlowTestSupport {
         assertEquals("退药流水应清除", Integer.valueOf(0), recordCount(4));
     }
 
+    @Test
+    public void refundAfterReturnToleratesNullTodoStock() throws Exception {
+        Patient patient = newPatient("退药退费空值患者");
+        Registration registration = newRegistration(patient);
+        stockIn(DRUG_ID, 100, new Date(System.currentTimeMillis() + 365L * 24 * 3600 * 1000));
+
+        RecipelInfo info = prescribe(registration, patient, 10);
+        charge(registration, patient, info);
+        supplierStockService.updateStock(dispensingEvt(registration, info, "0", "1"));
+        supplierStockService.updateStock(dispensingEvt(registration, info, "1", "2"));
+
+        jdbcTemplate.update("update medicinal_storage_control set return_todo_fee_stock=null "
+                + "where drug_stuff_id=? and company_id=?", DRUG_ID, COMPANY_ID);
+        jdbcTemplate.update("update medicinal_stock_control set return_todo_fee_stock=null "
+                + "where drug_stuff_id=? and company_id=?", DRUG_ID, COMPANY_ID);
+
+        refund(registration, patient, info);
+
+        RecipelInfo refunded = recipelInfoService.get(info.getId());
+        assertEquals(Integer.valueOf(-1), refunded.getChargeStatus());
+    }
+
     private DispensingEvt dispensingEvt(Registration registration, RecipelInfo info,
                                         String type, String status) {
         DispensingEvt evt = new DispensingEvt();

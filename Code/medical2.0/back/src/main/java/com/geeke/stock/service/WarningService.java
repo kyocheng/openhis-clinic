@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import com.geeke.utils.NumberUtils;
 
 @Service("warningService")
 @Transactional(readOnly = true)
@@ -138,7 +139,7 @@ public class WarningService {
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
 
-        Page<Stuff> stuffInventoryWarning = stuffService.getStuffInventoryWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        Page<Stuff> stuffInventoryWarning = stuffService.getStuffInventoryWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
 
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
@@ -173,7 +174,7 @@ public class WarningService {
 
                 //剩余数量
                 String inventory = stuff.getStock().getStorageStock().subtract(stuff.getStock().getUsedStock().add(stuff.getStock().getReimburseStock())).stripTrailingZeros().toPlainString();
-                stuff.setInventory(Integer.parseInt(inventory));
+                stuff.setInventory(NumberUtils.toInt(inventory));
                 String number =  Math.floor(stuff.getInventory()/stuff.getPackNumber()) >= 0 ? (int)Math.floor(stuff.getInventory()/stuff.getPackNumber())+(stuff.getPackUnit().getName())+((stuff.getInventory()%stuff.getPackNumber() > 0) ? (stuff.getInventory()%stuff.getPackNumber()) + stuff.getMinUnit().getName():""):stuff.getInventory()+stuff.getMinUnit().getName();
                 row1.createCell(4).setCellValue(number);
                 map.put(4,Math.max(number.getBytes().length* 256 + 200,map.get(4)));
@@ -269,7 +270,7 @@ public class WarningService {
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
 
-        Page<SupplierStock> stuffIndateWarning = supplierStockService.getStuffIndateWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        Page<SupplierStock> stuffIndateWarning = supplierStockService.getStuffIndateWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
 
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
@@ -312,7 +313,7 @@ public class WarningService {
                 //剩余数量
                 if(!Objects.isNull(supplierStock.getMedicinalStorageControl()) && !Objects.isNull(supplierStock.getMedicinalStorageControl().getStorageStock())){
                     String inventory = supplierStock.getMedicinalStorageControl().getStorageStock().subtract(supplierStock.getMedicinalStorageControl().getUsedStock().add(supplierStock.getMedicinalStorageControl().getReimburseStock())).stripTrailingZeros().toPlainString();
-                    supplierStock.getStuff().setInventory(Integer.parseInt(inventory));
+                    supplierStock.getStuff().setInventory(NumberUtils.toInt(inventory));
                 }else {
                     supplierStock.getStuff().setInventory(0);
                 }
@@ -424,7 +425,7 @@ public class WarningService {
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
 
-        Page<Drug> drugInventoryWarning = drugService.getDrugInventoryWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        Page<Drug> drugInventoryWarning = drugService.getDrugInventoryWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
 
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
@@ -459,8 +460,8 @@ public class WarningService {
 
                 //剩余数量
                 String inventoy = drug.getStock().getStorageStock().subtract(drug.getStock().getUsedStock().add(drug.getStock().getReimburseStock())).stripTrailingZeros().toPlainString();
-                drug.setInventory(Integer.parseInt(inventoy));
-                String number =  Math.floor(drug.getInventory()/Integer.parseInt(drug.getPreparation())) >= 0 ? (int)Math.floor(drug.getInventory()/Integer.parseInt(drug.getPreparation()))+(drug.getPack().getName())+((drug.getInventory()%Integer.parseInt(drug.getPreparation()) > 0) ? (drug.getInventory()%Integer.parseInt(drug.getPreparation())) + drug.getPreparationUnit().getName():""):drug.getInventory()+drug.getPreparationUnit().getName();
+                drug.setInventory(NumberUtils.toInt(inventoy));
+                String number =  Math.floor(drug.getInventory()/NumberUtils.toInt(drug.getPreparation(), 1)) >= 0 ? (int)Math.floor(drug.getInventory()/NumberUtils.toInt(drug.getPreparation(), 1))+(drug.getPack().getName())+((drug.getInventory()%NumberUtils.toInt(drug.getPreparation(), 1) > 0) ? (drug.getInventory()%NumberUtils.toInt(drug.getPreparation(), 1)) + drug.getPreparationUnit().getName():""):drug.getInventory()+drug.getPreparationUnit().getName();
                 row1.createCell(4).setCellValue(number);
                 map.put(4,Math.max(number.getBytes().length* 256 + 200,map.get(4)));
 
@@ -555,7 +556,7 @@ public class WarningService {
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
 
-        Page<SupplierStock> drugIndateWarning = supplierStockService.getDrugIndateWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        Page<SupplierStock> drugIndateWarning = supplierStockService.getDrugIndateWarning(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
 
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
@@ -598,12 +599,12 @@ public class WarningService {
                 //剩余数量
                 if(!Objects.isNull(supplierStock.getMedicinalStorageControl()) && !Objects.isNull(supplierStock.getMedicinalStorageControl().getStorageStock())){
                     String inventory = supplierStock.getMedicinalStorageControl().getStorageStock().subtract(supplierStock.getMedicinalStorageControl().getUsedStock().add(supplierStock.getMedicinalStorageControl().getReimburseStock())).stripTrailingZeros().toPlainString();
-                    supplierStock.getDrug().setInventory(Integer.parseInt(inventory));
+                    supplierStock.getDrug().setInventory(NumberUtils.toInt(inventory));
                 }else {
                     supplierStock.getDrug().setInventory(0);
                 }
 
-                String number =  Math.floor(supplierStock.getDrug().getInventory()/Integer.parseInt(supplierStock.getDrug().getPreparation())) >= 0 ? (int)Math.floor(supplierStock.getDrug().getInventory()/Integer.parseInt(supplierStock.getDrug().getPreparation()))+(supplierStock.getDrug().getPack().getName())+((supplierStock.getDrug().getInventory()%Integer.parseInt(supplierStock.getDrug().getPreparation()) > 0) ? (supplierStock.getDrug().getInventory()%Integer.parseInt(supplierStock.getDrug().getPreparation())) + supplierStock.getDrug().getPreparationUnit().getName():""):supplierStock.getDrug().getInventory()+supplierStock.getDrug().getPreparationUnit().getName();
+                String number =  Math.floor(supplierStock.getDrug().getInventory()/NumberUtils.toInt(supplierStock.getDrug().getPreparation(), 1)) >= 0 ? (int)Math.floor(supplierStock.getDrug().getInventory()/NumberUtils.toInt(supplierStock.getDrug().getPreparation(), 1))+(supplierStock.getDrug().getPack().getName())+((supplierStock.getDrug().getInventory()%NumberUtils.toInt(supplierStock.getDrug().getPreparation(), 1) > 0) ? (supplierStock.getDrug().getInventory()%NumberUtils.toInt(supplierStock.getDrug().getPreparation(), 1)) + supplierStock.getDrug().getPreparationUnit().getName():""):supplierStock.getDrug().getInventory()+supplierStock.getDrug().getPreparationUnit().getName();
                 row1.createCell(6).setCellValue(number);
                 map.put(6,Math.max(number.getBytes().length* 256 + 200,map.get(6)));
 

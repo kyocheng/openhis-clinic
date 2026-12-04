@@ -76,6 +76,25 @@ public class DispensingReportFlowTest extends FlowTestSupport {
         assertTrue("退药后报表不应再统计", page.getTotal() == 0);
     }
 
+    @Test
+    public void softDeletedRecipelDetailIsExcludedFromReport() throws Exception {
+        Patient patient = newPatient("软删明细报表患者");
+        Registration registration = newRegistration(patient);
+        stockIn(DRUG_ID, 100, daysFromNow(365));
+        RecipelInfo info = prescribe(registration, patient, 10);
+        charge(registration, patient, info);
+        supplierStockService.updateStock(dispensingEvt(registration, info, "0", "1"));
+
+        jdbcTemplate.update("update recipel_detail set del_flag='1' where recipel_info_id=?", info.getId());
+
+        assertEquals(0L, dispensingService.reportList(searchParams(info.getId())).getTotal());
+        assertEquals(0L, dispensingService.getOrganizationList(searchParams(info.getId())).getTotal());
+        DispensingReportTotalEvt total = dispensingService.reportAmount(searchParams(info.getId()));
+        assertTrue("软删明细不应计入发药金额",
+                total == null || total.getNumberAmount() == null
+                        || new BigDecimal(total.getNumberAmount()).compareTo(BigDecimal.ZERO) == 0);
+    }
+
     private SearchParams searchParams(String recipelInfoId) {
         SearchParams params = new SearchParams();
         params.setParams(Collections.singletonList(new Parameter("recipel_info_id", "=", recipelInfoId)));

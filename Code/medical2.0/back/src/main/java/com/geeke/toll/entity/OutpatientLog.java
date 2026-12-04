@@ -19,6 +19,9 @@ public class OutpatientLog {
     /** ID */
     private String id;
 
+    /** 诊所ID（用于更新时的租户校验） */
+    private String companyId;
+
     /** 患者姓名 */
     @ExcelCell(name = "患者姓名")
     private String patientName;

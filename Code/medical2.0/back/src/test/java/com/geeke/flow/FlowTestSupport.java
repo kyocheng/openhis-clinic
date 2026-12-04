@@ -255,6 +255,50 @@ public abstract class FlowTestSupport {
         return info;
     }
 
+    /**
+     * 医生接诊并开具一张指定药品的西药处方（用于多批次/效期场景）。
+     */
+    protected RecipelInfo prescribeWithDrug(Registration registration, Patient patient,
+                                            String drugId, int total) throws Exception {
+        RecipelInfoEvt infoEvt = new RecipelInfoEvt();
+        RecipelInfo info = new RecipelInfo();
+        info.setName("西药处方1");
+        info.setRecipelType(dict("recipelType_0"));
+        info.setFee(DRUG_PRICE.multiply(BigDecimal.valueOf(total)));
+        info.setCompany(companyService.get(COMPANY_ID));
+        infoEvt.setRecipelInfo(info);
+
+        RecipelDetail detail = new RecipelDetail();
+        DrugStuffEvt drug = new DrugStuffEvt();
+        drug.setDrugStuffId(drugId);
+        detail.setDrugStuffId(drug);
+        detail.setStuffType("0");
+        detail.setSingleDosage(BigDecimal.ONE);
+        detail.setTotal(total);
+        detail.setUnitPrice(DRUG_PRICE);
+        detail.setAllFee(DRUG_PRICE.multiply(BigDecimal.valueOf(total)));
+        detail.setIsExtra(0);
+        detail.setSeq(1);
+        detail.setIsUnpackSell(0);
+        detail.setFrequency(dict("chineseMedicineRecipelTakeFrequency_1"));
+        detail.setDays(dict("chineseMedicineRecipelDays_1"));
+        detail.setWesternMedicineUse(dict("westernMedicineUse_0"));
+        infoEvt.setRecipelDetailEvtList(Collections.singletonList(detail));
+
+        ReceptionEvt evt = new ReceptionEvt();
+        evt.setType(0);
+        evt.setId(registration.getId());
+        evt.setPatient(patient);
+        evt.setRegistration(registration);
+        MedicalRecord record = new MedicalRecord();
+        record.setPatientTell("头痛三天");
+        evt.setMedicalRecord(record);
+        evt.setRecipelInfoEvtList(Collections.singletonList(infoEvt));
+
+        medicalRecordService.allNewSave(evt, null, null, null);
+        return info;
+    }
+
     /** 收费（整单已收费）：返回已收费的处方信息。 */
     protected RecipelInfoEvt charge(Registration registration, Patient patient, RecipelInfo info) {
         return charge(registration, patient, info, 1.0F, null);
@@ -276,7 +320,7 @@ public abstract class FlowTestSupport {
         saveToll(registration, patient, queried, infoEvt, "amountStatus_2", "4", 1.0F, null);
     }
 
-    private void saveToll(Registration registration, Patient patient, ReceptionEvt queried,
+    protected void saveToll(Registration registration, Patient patient, ReceptionEvt queried,
                           RecipelInfoEvt infoEvt, String amountStatus, String chargeStatus,
                           Float discount, String paymentType) {
         TollInfo tollInfo = new TollInfo();
@@ -306,6 +350,13 @@ public abstract class FlowTestSupport {
         return item;
     }
 
+    private static java.util.concurrent.atomic.AtomicLong PHONE_SEQ = new java.util.concurrent.atomic.AtomicLong();
+
+    private String uniquePhone() {
+        long value = System.currentTimeMillis() * 1000 + PHONE_SEQ.incrementAndGet();
+        return "1" + String.format("%010d", Math.abs(value) % 10000000000L);
+    }
+
     protected Patient newPatient(String name) {
         Patient patient = new Patient();
         patient.setCompany(companyService.get(COMPANY_ID));
@@ -314,7 +365,7 @@ public abstract class FlowTestSupport {
         patient.setAge("30");
         patient.setMonth("0");
         patient.setCard("");
-        patient.setPhone("13900000000");
+        patient.setPhone(uniquePhone());
         return patientService.save(patient);
     }
 

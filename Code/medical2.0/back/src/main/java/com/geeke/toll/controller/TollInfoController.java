@@ -3,6 +3,7 @@ package com.geeke.toll.controller;
 import com.alibaba.fastjson.JSONObject;
 import com.geeke.common.controller.SearchParams;
 import com.geeke.common.data.Page;
+import com.geeke.config.exception.CommonJsonException;
 import com.geeke.outpatient.entity.*;
 import com.geeke.outpatient.service.MedicalRecordService;
 import com.geeke.outpatient.service.RecipelInfoService;
@@ -12,6 +13,7 @@ import com.geeke.toll.entity.*;
 import com.geeke.toll.service.TollInfoService;
 import com.geeke.utils.ResultUtil;
 import com.geeke.utils.StringUtils;
+import com.geeke.utils.constants.ErrorEnum;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -67,8 +69,14 @@ public class TollInfoController extends BaseController {
 
     @PostMapping(value = "save")
     public ResponseEntity<JSONObject> save(@RequestBody TollInfo entity) {
+        if (entity == null || entity.getAmountStatus() == null) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "收费单状态不能为空"));
+        }
         if("amountStatus_2".equals(entity.getAmountStatus().getValue())){
             TollInfo tollInfoByRegistrationId = tollInfoService.getTollInfoByRegistrationId(entity.getRegistrationFeeId());
+            if (tollInfoByRegistrationId == null) {
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "挂号费收费单不存在，无法退费"));
+            }
             tollInfoByRegistrationId.setReturnType(1);
             tollInfoService.save(tollInfoByRegistrationId);
             entity.setReturnType(1);

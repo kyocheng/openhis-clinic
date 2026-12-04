@@ -7,6 +7,7 @@ import com.geeke.admin.entity.Router;
 import com.geeke.admin.entity.User;
 import com.geeke.admin.service.UserService;
 import com.geeke.common.data.Parameter;
+import com.geeke.config.exception.CommonJsonException;
 import com.geeke.config.shiro.StatelessSessionManager;
 import com.geeke.org.entity.Company;
 import com.geeke.org.service.CompanyService;
@@ -151,7 +152,10 @@ public class AuthController {
             }
 
             //更新用户，返回当前登陆人信息
+            SessionUtils.setUser(user);
             response = getLoginUserInfo(request, user, companyId);
+        } catch (CommonJsonException e) {
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
         } finally {
@@ -382,7 +386,15 @@ public class AuthController {
     private User changeClinics(User user, String wantCompanyId) {
         String nowCompanyId = user.getCompanyId();
         if (!wantCompanyId.equals(nowCompanyId)) {
+            boolean admin = Integer.valueOf(1).equals(user.getIsAdmin());
+            List<String> clinics = user.getClinics();
+            if (!admin && (clinics == null || !clinics.contains(wantCompanyId))) {
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "无权访问该诊所"));
+            }
             Company company = companyService.get(wantCompanyId);
+            if (company == null) {
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "诊所不存在"));
+            }
             user.setCompany(company);
         }
         return user;
@@ -449,7 +461,10 @@ public class AuthController {
             }
 
             //更新用户，返回当前登陆人信息
+            SessionUtils.setUser(user);
             response = getLoginUserInfo(request, user, companyId);
+        } catch (CommonJsonException e) {
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
         } finally {

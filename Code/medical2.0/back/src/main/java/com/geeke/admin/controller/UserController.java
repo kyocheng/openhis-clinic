@@ -8,12 +8,14 @@ import com.geeke.admin.service.UserService;
 import com.geeke.common.controller.SearchParams;
 import com.geeke.common.data.Page;
 import com.geeke.common.data.Parameter;
+import com.geeke.config.exception.CommonJsonException;
 import com.geeke.org.entity.Department;
 import com.geeke.org.service.ClinicOfficeService;
 import com.geeke.sys.controller.BaseController;
 import com.geeke.utils.ResultUtil;
 import com.geeke.utils.SessionUtils;
 import com.geeke.utils.StringUtils;
+import com.geeke.utils.constants.ErrorEnum;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -169,10 +171,19 @@ public class UserController extends BaseController {
      */
     @PutMapping("/{id}/loginPassword")
     public ResponseEntity<JSONObject> changeLoginPassword(@PathVariable("id") String id, String password) {
-        int rows = 0;
-        if(!StringUtils.isBlank(id)) {
-            rows = userService.changeLoginPassword(id, password);
+        if (StringUtils.isBlank(id)) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "用户ID不能为空"));
         }
+        if (StringUtils.isBlank(password) || password.length() < 6) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "密码长度不能少于6位"));
+        }
+        User current = SessionUtils.getUser();
+        boolean self = current != null && id.equals(current.getId());
+        boolean admin = current != null && Integer.valueOf(1).equals(current.getIsAdmin());
+        if (!self && !admin) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "无权修改其他用户的密码"));
+        }
+        int rows = userService.changeLoginPassword(id, password);
         return ResponseEntity.ok(ResultUtil.successJson(rows));
     }        
 }

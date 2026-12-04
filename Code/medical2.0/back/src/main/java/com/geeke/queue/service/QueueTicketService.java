@@ -188,7 +188,8 @@ public class QueueTicketService {
         Date now = new Date();
         if (next == null) {
             if (current != null) {
-                ticketDao.finishTicket(current.getTicketId(), operator, now);
+                // 空叫说明当前患者未到，置为过号而不是已就诊，之后仍可通过“重呼”恢复
+                ticketDao.passTicket(current.getTicketId(), operator, now);
             }
             return null;
         }
@@ -241,11 +242,17 @@ public class QueueTicketService {
     @Transactional(readOnly = false)
     public QueueTicketVO recall(String companyId, String ticketId, String operator) {
         QueueTicket ticket = requireTicket(companyId, ticketId);
-        if (!STATUS_CALLED.equals(ticket.getStatus())) {
-            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "只有当前叫号可以重呼"));
-        }
         Date now = new Date();
-        ticketDao.recallTicket(ticketId, now, operator);
+        if (STATUS_CALLED.equals(ticket.getStatus())) {
+            ticketDao.recallTicket(ticketId, now, operator);
+        } else if (STATUS_PASSED.equals(ticket.getStatus())) {
+            int rows = ticketDao.callTicket(ticketId, now, operator);
+            if (rows == 0) {
+                throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "该号码当前不可重呼"));
+            }
+        } else {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50002, "只有当前叫号或过号可以重呼"));
+        }
         return ticketDao.getVOById(ticketId);
     }
 

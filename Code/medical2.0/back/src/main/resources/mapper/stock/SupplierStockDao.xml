@@ -472,7 +472,9 @@
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
-            AND DATEDIFF(a.end_date ,now()) &lt;= drug.indate
+            AND DATEDIFF(COALESCE(a.end_date,'9999-12-31') ,now()) &lt;= IFNULL(drug.indate,30)
+            AND (IFNULL(storage.storage_stock,0)-IFNULL(storage.used_stock,0)-IFNULL(storage.reimburse_stock,0)) &gt; 0
+            AND (a.cancellation IS NULL OR a.cancellation = '0')
             <include refid="Common.whereParams"/>
         </where>
     </select>
@@ -486,7 +488,9 @@
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
             and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
-            AND DATEDIFF(a.end_date ,now()) &lt;= drug.indate
+            AND DATEDIFF(COALESCE(a.end_date,'9999-12-31') ,now()) &lt;= IFNULL(drug.indate,30)
+            AND (IFNULL(storage.storage_stock,0)-IFNULL(storage.used_stock,0)-IFNULL(storage.reimburse_stock,0)) &gt; 0
+            AND (a.cancellation IS NULL OR a.cancellation = '0')
             <include refid="Common.whereParams"/>
         </where>
         <choose>
@@ -506,7 +510,10 @@
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
-            AND DATEDIFF(a.end_date ,now()) &lt;= stuff.indate
+            and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
+            AND DATEDIFF(COALESCE(a.end_date,'9999-12-31') ,now()) &lt;= IFNULL(stuff.indate,30)
+            AND (IFNULL(storage.storage_stock,0)-IFNULL(storage.used_stock,0)-IFNULL(storage.reimburse_stock,0)) &gt; 0
+            AND (a.cancellation IS NULL OR a.cancellation = '0')
             <include refid="Common.whereParams"/>
         </where>
     </select>
@@ -520,7 +527,10 @@
             1=1
             AND a.id > 0
             AND a.del_flag = #{DEL_FLAG_NORMAL}
-            AND DATEDIFF(a.end_date ,now()) &lt;= stuff.indate
+            and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
+            AND DATEDIFF(COALESCE(a.end_date,'9999-12-31') ,now()) &lt;= IFNULL(stuff.indate,30)
+            AND (IFNULL(storage.storage_stock,0)-IFNULL(storage.used_stock,0)-IFNULL(storage.reimburse_stock,0)) &gt; 0
+            AND (a.cancellation IS NULL OR a.cancellation = '0')
             <include refid="Common.whereParams"/>
         </where>
         <choose>

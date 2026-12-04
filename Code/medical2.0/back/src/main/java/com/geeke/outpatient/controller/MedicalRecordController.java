@@ -183,7 +183,7 @@ public class MedicalRecordController extends BaseController {
     }
     @PostMapping(value = "history/recipel")
     public ResponseEntity getHistoryRecipel(@RequestBody SearchParams searchParams){
-        List<RecipelInfoDTO> byRegistrationId = medicalRecordService.getByRegistrationId(searchParams.getParams(),searchParams.getLimit(),searchParams.getOffset(),searchParams.getOrder());
+        List<RecipelInfoDTO> byRegistrationId = medicalRecordService.getByRegistrationId(searchParams.getParams(),searchParams.getLimit(),searchParams.getOffset(),searchParams.getOrderby());
         return ResponseEntity.ok(ResultUtil.successJson(byRegistrationId));
     }
 

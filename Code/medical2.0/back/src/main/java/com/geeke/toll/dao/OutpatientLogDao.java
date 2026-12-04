@@ -22,6 +22,12 @@ public interface OutpatientLogDao extends CrudDao<OutpatientLog> {
 
     List<OutpatientLog> getOutpatientLog(OutpatientLogRc outpatientLogRc);
 
+    /** 门诊日志总数（不带分页，避免用本页条数冒充总数） */
+    int countOutpatientLog(OutpatientLogRc outpatientLogRc);
+
+    /** 导出用全量查询（不带分页） */
+    List<OutpatientLog> getOutpatientLogAll(OutpatientLogRc outpatientLogRc);
+
     /** 查询所有集合 */
     List<OutpatientLog> getOutpatientlist(OutpatientLogRc outpatientLogRc);
 

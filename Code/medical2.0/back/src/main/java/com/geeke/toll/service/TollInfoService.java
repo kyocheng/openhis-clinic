@@ -53,6 +53,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -199,6 +200,21 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                         recipelInfo.setChargeStatus(1);
                     }
                     RecipelInfo retail =this.addRetailRecipelInfo(recipelInfoEvts,medicalRecord);
+                    // 零售金额由服务端重算，避免客户端传入的折扣/实收直接落库
+                    BigDecimal retailReceivable = retail.getFee();
+                    if (retailReceivable == null) {
+                        retailReceivable = BigDecimal.ZERO;
+                        List<RecipelDetail> retailDetails = recipelDetailService.getByRecipelInfoId(retail.getId());
+                        for (RecipelDetail retailDetail : retailDetails) {
+                            if (retailDetail.getAllFee() != null) {
+                                retailReceivable = retailReceivable.add(retailDetail.getAllFee());
+                            }
+                        }
+                    }
+                    retail.setFee(retailReceivable);
+                    tollInfo.setAmountReceivable(retailReceivable);
+                    tollInfo.setAmountReceived(this.getAmountReceived(retail, tollInfo));
+                    tollInfo.setAmountDiscounted(retailReceivable.subtract(tollInfo.getAmountReceived()));
                     tollInfo.setPatient(patient);
                     tollInfo.setRecipel(retail);
                     tollInfo.setMedical(medicalRecord);
@@ -245,7 +261,10 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                             tollType.setName("诊疗项目");
                             tollType.setValue("tollType_3");
                         }
-                        if("诊疗".equals(tollTyepName) && newTollInfo.getAmountReceivable()!=newTollInfo.getAmountReceived()){
+                        if ("诊疗".equals(tollTyepName)
+                                && newTollInfo.getAmountReceivable() != null
+                                && newTollInfo.getAmountReceived() != null
+                                && newTollInfo.getAmountReceivable().compareTo(newTollInfo.getAmountReceived()) != 0) {
                             newTollInfo.setRemarks("体验卡扣减");
                         }
                         newTollInfo.setTollType(tollType);
@@ -272,12 +291,16 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                     }
                 }
             }
-            for (RecipelInfoEvt recipelInfo:tollEvt.getRecipelInfos()){
-                List<RecipelDetail> entity = recipelDetailService.getRecipelDetail(recipelInfo.getRecipelInfo().getId());
-                for (RecipelDetail e:entity){
-                    BigDecimal c = BigDecimal.valueOf(tollEvt.getTollInfo().getDiscount());
-                    e.setActualPayment(e.getAllFee().multiply(c));
-                    recipelDetailDao.updateActualPayment(e.getActualPayment(),e.getId());
+            // 仅在收费时按折扣分摊明细实付；退费不得改写历史实付
+            if ("amountStatus_1".equals(tollInfo.getAmountStatus().getValue())) {
+                BigDecimal discountRate = this.normalizeDiscount(tollInfo.getDiscount());
+                for (RecipelInfoEvt recipelInfo:tollEvt.getRecipelInfos()){
+                    List<RecipelDetail> entity = recipelDetailService.getRecipelDetail(recipelInfo.getRecipelInfo().getId());
+                    for (RecipelDetail e:entity){
+                        BigDecimal allFee = e.getAllFee() == null ? BigDecimal.ZERO : e.getAllFee();
+                        e.setActualPayment(allFee.multiply(discountRate).setScale(2, RoundingMode.HALF_UP));
+                        recipelDetailDao.updateActualPayment(e.getActualPayment(),e.getId());
+                    }
                 }
             }
             //退费
@@ -286,6 +309,12 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
 
                     RecipelInfo recipelInfo = recipelInfoEvt.getRecipelInfo();
                     recipelInfo = recipelInfoService.get(recipelInfo.getId());
+                    if (recipelInfo == null) {
+                        throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "处方不存在，无法退费！"));
+                    }
+                    if (recipelInfo.getChargeStatus() == null || recipelInfo.getChargeStatus() != 1) {
+                        throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "该处方未收费，无法退费！"));
+                    }
                     String value = tollInfo.getAmountStatus().getValue();
                     System.out.println(recipelInfo.getIsDispension());
                     if("1".equals(recipelInfo.getIsDispension())){
@@ -598,11 +627,30 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
     }
 
 
-    private BigDecimal getAmountReceived(RecipelInfo recipelInfo, TollInfo tollInfo){
-        if (tollInfo.getDiscount() == 0) {
-            return recipelInfo.getFee();
+    /**
+     * 归一化折扣：
+     * - null / 0 视为不打折（返回 1）；
+     * - 大于 1 视为“10 分制折数”（8 折 = 0.8，10 折 = 1.0）；
+     * - 0~1 视为折率（0.9 = 9 折）。
+     */
+    private BigDecimal normalizeDiscount(Float discount) {
+        if (discount == null || discount.floatValue() == 0F) {
+            return BigDecimal.ONE;
         }
-        return recipelInfo.getFee().multiply(new BigDecimal(tollInfo.getDiscount()));
+        BigDecimal rate = BigDecimal.valueOf(discount.doubleValue());
+        if (rate.compareTo(BigDecimal.ONE) > 0) {
+            rate = rate.movePointLeft(1);
+        }
+        return rate;
+    }
+
+    private BigDecimal getAmountReceived(RecipelInfo recipelInfo, TollInfo tollInfo){
+        if (recipelInfo.getFee() == null) {
+            throw new CommonJsonException(ResultUtil.warningJson(ErrorEnum.E_50001, "处方金额为空，无法收费！"));
+        }
+        return recipelInfo.getFee()
+                .multiply(this.normalizeDiscount(tollInfo.getDiscount()))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private Registration addRetailRegistration(Company company,Patient patient) {
@@ -673,6 +721,8 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
         List parameters = new ArrayList<Parameter>();
         parameters.add(new Parameter("recipel_id", "in", recipelInfoIds));
         parameters.add(new Parameter("amount_status", "=", amountStatus));
+        // 已退费原单（return_type=1）不再阻塞该处方的重新收费
+        parameters.add(new Parameter("return_type", "=", 0));
         return this.listAll(parameters,"");
     }
 
@@ -786,8 +836,10 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
         List<WorkLoad> workloads=null;
         if(total>0){
             workloads = this.dao.getWorkload(pageRequest);
-            List<WorkLoad> workLoads = null;
-            workLoads = this.dao.getCount(pageRequest);
+            List<WorkLoad> workLoads = this.dao.getCount(pageRequest);
+            if (workLoads == null) {
+                workLoads = new ArrayList<>();
+            }
             for (WorkLoad workLoad: workloads) {
                 for (WorkLoad workload: workLoads){
                     if (workLoad.getName().equals(workload.getName())){
@@ -834,7 +886,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
         WorkLoadStat workLoadStat = this.dao.getWorkLoadStat(pageRequest);
         WorkLoadStat workLoads = null;
         workLoads = this.dao.getCounts(pageRequest);
-        if (!workLoads.getCount().equals("0")){
+        if (workLoads != null && workLoads.getCount() != null && !"0".equals(workLoads.getCount())) {
             workLoadStat.setCount(workLoads.getCount());
         }
         if(workLoadStat!=null){
@@ -1226,7 +1278,8 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
             BigDecimal grossAmount = new BigDecimal("0");
             BigDecimal registrationCost = new BigDecimal("0");
             for (WorkLoadStat loadStat : workLoadStat) {
-                count = count.add(new BigDecimal(loadStat.getCount())==null?new BigDecimal("0"):new BigDecimal(loadStat.getCount()));
+                count = count.add(StringUtils.isBlank(loadStat.getCount())
+                        ? BigDecimal.ZERO : new BigDecimal(loadStat.getCount()));
                 grossAmount = grossAmount.add(loadStat.getGrossAmount()==null?new BigDecimal("0"):loadStat.getGrossAmount());
                 registrationCost = registrationCost.add(loadStat.getRegistrationCost()==null?new BigDecimal("0"):loadStat.getRegistrationCost());
             }
@@ -1325,7 +1378,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
         //获取数据库数据
-        Page<DrugSales> drugSalesList = getDrugSales(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        Page<DrugSales> drugSalesList = getDrugSales(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
         for (int i= 0; i<5;i++) {
@@ -1351,7 +1404,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                 map.put(2,Math.max((norms.getBytes().length)*250+200,map.get(2)));
 
                 //数量
-                String number = Math.floor(drugSales.getTotal()/Integer.parseInt(drugSales.getPreparation())) >= 0 ? (int)Math.floor(drugSales.getTotal()/Integer.parseInt(drugSales.getPreparation()))+drugSales.getPack()+(drugSales.getTotal()%Integer.parseInt(drugSales.getPreparation())>0?(drugSales.getTotal()%Integer.parseInt(drugSales.getPreparation()))+drugSales.getPreparationUnit():""):drugSales.getTotal()+drugSales.getPreparation();
+                String number = Math.floor(drugSales.getTotal()/NumberUtils.toInt(drugSales.getPreparation(), 1)) >= 0 ? (int)Math.floor(drugSales.getTotal()/NumberUtils.toInt(drugSales.getPreparation(), 1))+drugSales.getPack()+(drugSales.getTotal()%NumberUtils.toInt(drugSales.getPreparation(), 1)>0?(drugSales.getTotal()%NumberUtils.toInt(drugSales.getPreparation(), 1))+drugSales.getPreparationUnit():""):drugSales.getTotal()+drugSales.getPreparation();
                 row1.createCell(3).setCellValue(number);
                 map.put(3,Math.max(number.getBytes().length*250+200,map.get(3)));
 
@@ -1450,7 +1503,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
         //获取数据库数据
-        Page<WorkLoad> workload = getWorkload(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        Page<WorkLoad> workload = getWorkload(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
         for (int i= 0; i<13;i++) {
@@ -1604,7 +1657,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
 
         row.setHeightInPoints(30);//目的是想把行高设置成30px
         //获取数据库数据
-        //Page<DrugSales> drugSalesList = getDrugSales(searchParams.getParams(), 0, 1000000, searchParams.getOrder());
+        //Page<DrugSales> drugSalesList = getDrugSales(searchParams.getParams(), 0, 1000000, searchParams.getOrderby());
         Page<Ypclrkcx> getypclrkcxlist = getypclrkcxlist(ypjxcRc);
         Map<Integer,Integer> map=new HashMap<>();
         // 初始化标题的列宽,字体
@@ -1665,7 +1718,7 @@ public class TollInfoService extends CrudService<TollInfoDao, TollInfo>{
                 map.put(9,Math.max((ypclrkcx.getGys()!=null?ypclrkcx.getGys():"").getBytes().length*256+200,map.get(9)));
 
                 //数量
-                String number = Math.floor(Integer.parseInt(ypclrkcx.getSl())/Integer.parseInt(ypclrkcx.getZj()))>=0?(int)Math.floor(Integer.parseInt(ypclrkcx.getSl())/Integer.parseInt(ypclrkcx.getZj())) + ypclrkcx.getDw() +(Integer.parseInt(ypclrkcx.getSl())%Integer.parseInt(ypclrkcx.getZj())>0?Integer.parseInt(ypclrkcx.getSl())%Integer.parseInt(ypclrkcx.getZj())+ypclrkcx.getZxdw():""):ypclrkcx.getSl()+ypclrkcx.getZxdw();
+                String number = Math.floor(NumberUtils.toInt(ypclrkcx.getSl())/NumberUtils.toInt(ypclrkcx.getZj(), 1))>=0?(int)Math.floor(NumberUtils.toInt(ypclrkcx.getSl())/NumberUtils.toInt(ypclrkcx.getZj(), 1)) + ypclrkcx.getDw() +(NumberUtils.toInt(ypclrkcx.getSl())%NumberUtils.toInt(ypclrkcx.getZj(), 1)>0?NumberUtils.toInt(ypclrkcx.getSl())%NumberUtils.toInt(ypclrkcx.getZj(), 1)+ypclrkcx.getZxdw():""):ypclrkcx.getSl()+ypclrkcx.getZxdw();
                 row1.createCell(10).setCellValue(number);
                 map.put(10,Math.max(number.getBytes().length*256+200,map.get(10)));
 

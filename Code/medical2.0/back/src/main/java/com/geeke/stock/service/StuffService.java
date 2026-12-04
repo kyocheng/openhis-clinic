@@ -18,6 +18,7 @@ import com.geeke.sys.entity.DictItem;
 import com.geeke.sys.service.DictTypeService;
 import com.geeke.sys.utils.SessionUserDto;
 import com.geeke.utils.SessionUtils;
+import com.geeke.utils.NumberUtils;
 import com.geeke.utils.StringUtils;
 import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
@@ -147,7 +148,7 @@ public class StuffService extends CrudService<StuffDao, Stuff> {
                 if (!Objects.isNull(stuff.getStock()) && !Objects.isNull(stuff.getStock().getStorageStock())) {
                     String inventory =
                             stuff.getStock().getStorageStock().subtract((stuff.getStock().getUsedStock().add(stuff.getStock().getReimburseStock()))).stripTrailingZeros().toPlainString();
-                    stuff.setInventory(Integer.parseInt(inventory));
+                    stuff.setInventory(NumberUtils.toInt(inventory));
                 } else {
                     stuff.setInventory(0);
                 }

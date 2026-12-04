@@ -86,7 +86,7 @@
         LEFT JOIN sys_dict_item frequency ON frequency.value = a.frequency
         LEFT JOIN sys_dict_item days ON days.value = a.days
         LEFT JOIN sys_dict_item chineseMedicineUse ON chineseMedicineUse.value = a.chinese_medicine_use
-        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id
+        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id AND stock.company_id = a.company_id
     </sql>
 
     <select id="get" resultType="com.geeke.stock.entity.Drug">
@@ -312,7 +312,7 @@
         sum(stock.surplus_stock) AS 'stock.surplusStock'
         FROM drug a
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id
+        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id AND stock.company_id = a.company_id
         <where>
             1=1
             AND a.id > 0
@@ -405,8 +405,9 @@
             1=1
             AND a.id > 0
             AND a.del_flag = '0'
+            AND a.status = '1'
             and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
-            AND (stock.storage_stock-stock.used_stock-stock.reimburse_stock) &lt;= a.inventory_floor*a.preparation
+            AND (IFNULL(stock.storage_stock,0)-IFNULL(stock.used_stock,0)-IFNULL(stock.reimburse_stock,0)) &lt;= a.inventory_floor*a.preparation
             <include refid="Common.whereParams"/>
         </where>
     </select>
@@ -419,7 +420,9 @@
             1=1
             AND a.id > 0
             AND a.del_flag = '0'
-            AND (stock.storage_stock-stock.used_stock-stock.reimburse_stock) &lt;= a.inventory_floor*a.preparation
+            AND a.status = '1'
+            and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
+            AND (IFNULL(stock.storage_stock,0)-IFNULL(stock.used_stock,0)-IFNULL(stock.reimburse_stock,0)) &lt;= a.inventory_floor*a.preparation
             <include refid="Common.whereParams"/>
         </where>
         group by

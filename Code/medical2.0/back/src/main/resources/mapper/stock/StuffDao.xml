@@ -67,7 +67,7 @@
         LEFT JOIN sys_dict_item nature ON nature.value = a.nature
         LEFT JOIN sys_dict_item minUnit ON minUnit.value = a.min_unit
         LEFT JOIN sys_dict_item packUnit ON packUnit.value = a.pack_unit
-        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id
+        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id AND stock.company_id = a.company_id
     </sql>
 
     <select id="get" resultType="com.geeke.stock.entity.Stuff">
@@ -234,7 +234,7 @@
             AND a.id > 0
             AND a.del_flag = '0'
             and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
-            AND (stock.storage_stock-stock.used_stock-stock.reimburse_stock) &lt;= a.inventory_floor
+            AND (IFNULL(stock.storage_stock,0)-IFNULL(stock.used_stock,0)-IFNULL(stock.reimburse_stock,0)) &lt;= a.inventory_floor
             <include refid="Common.whereParams"/>
         </where>
 
@@ -250,7 +250,7 @@
             AND a.id > 0
             AND a.del_flag = '0'
             and if(company.is_institution=0, company.id = #{id}, (company.id = #{institution} or company.id = #{id}))
-            AND (stock.storage_stock-stock.used_stock-stock.reimburse_stock) &lt;= a.inventory_floor
+            AND (IFNULL(stock.storage_stock,0)-IFNULL(stock.used_stock,0)-IFNULL(stock.reimburse_stock,0)) &lt;= a.inventory_floor
             <include refid="Common.whereParams"/>
         </where>
         <choose>
@@ -600,7 +600,7 @@
         sum(stock.surplus_stock) AS 'stock.surplusStock'
         FROM stuff a
         LEFT JOIN org_company company ON company.id = a.company_id
-        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id
+        LEFT JOIN medicinal_stock_control stock ON stock.drug_stuff_id = a.id AND stock.company_id = a.company_id
         <where>
             1=1
             AND a.id > 0

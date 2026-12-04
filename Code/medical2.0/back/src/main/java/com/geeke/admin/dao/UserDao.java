@@ -23,7 +23,7 @@ public interface UserDao extends CrudDao<User> {
     public int updateLoginPassword(@Param("id")String id, @Param("pass")String pass);
 
     /** 获取需要监测登录状态用户 */
-    List<User> loginUser();
+    List<User> loginUser(@Param("companyId") String companyId);
 
     List<User> getListByLoginName(@Param("loginName") String loginName);
 
